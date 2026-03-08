@@ -5,7 +5,7 @@
     <modelVersion>4.0.0</modelVersion>
 
     <groupId>org.stupormundi</groupId>
-    <artifactId>translit</artifactId>
+    <artifactId>textprep</artifactId>
     <version>1.0</version>
     <packaging>jar</packaging>
 
@@ -53,7 +53,7 @@
                         <configuration>
                             <transformers>
                                 <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
-                                    <mainClass>org.stupormundi.translit.Main</mainClass>
+                                    <mainClass>org.stupormundi.textprep.Main</mainClass>
                                 </transformer>
                             </transformers>
                             <createDependencyReducedPom>false</createDependencyReducedPom>
