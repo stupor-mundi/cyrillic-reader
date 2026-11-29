@@ -22,6 +22,7 @@ The only book so far is Pushkin, *The Captain's Daughter* (bookId `pushkin_kd`,
     tools/segment/    Java 21 + Maven
     tools/transcribe/ Python + WhisperX (own venv)
     tools/align/      Java 21 + Maven
+    tools/link/       Java 21 + Maven (calls the Anthropic API)
     data/<bookId>/    GITIGNORED: books, audio and all generated JSON
     docs/             this file and PROGRESS.md
 
@@ -45,7 +46,10 @@ The only book so far is Pushkin, *The Captain's Daughter* (bookId `pushkin_kd`,
    "medium", CPU, int8, language "ru". Slow: run once per chapter and keep the output.
 5. **align**: `words/sNNN.json` + `ru.json` + `audio_index.json` -> `cues/sNNN.json`.
    Chapter-wide ordered alignment of the book words to the transcript (since 2026-11-27; earlier: per-paragraph fuzzy scan, Levenshtein distance 2, lookahead over the next two paragraphs).
-6. **web**: loads all the JSON and plays the audio.
+6. **link** (optional, since 2026-11-30): `ru.json` + `en.json` + `chunks.json` -> `links.json`. Sentence-level
+   links between the Russian and English text of each chunk, made by an LLM (same API and key as `chunk`) that
+   groups numbered sentences, strictly validated. Only done for chapter 1 so far.
+7. **web**: loads all the JSON and plays the audio.
 
 ## Data formats
 
@@ -54,6 +58,8 @@ The only book so far is Pushkin, *The Captain's Daughter* (bookId `pushkin_kd`,
     chunks.json      {bookId, chunks:[{id:"c000001", ru:[ids], en:[ids]}]}
     audio_index.json {bookId, segments:[{id:"s001", title, audioFile, startParagraph,
                       contentStartParagraph, endParagraph}]}
+    links.json       {bookId, links:[{chunk, level:"sentence", score, confidence, lengthRatio,
+                      ru:[{paragraphId, from, to}], en:[{paragraphId, from, to}]}]}   (optional)
     words/sNNN.json  [{word, start, end}]
     cues/sNNN.json   {bookId, audioFile, cues:[{paragraphId, start, end, wordOffset,
                       words:[{text, start, end}], wordStarts:[start per displayed word]}]}
@@ -69,6 +75,9 @@ but never highlights them.
   (older cues without it: `i + wordOffset`).
 - Scrolling is a lerp driven by `requestAnimationFrame` (`LERP_FACTOR` 0.008) that follows
   the active word. Seeks jump instantly.
+- If `links.json` exists, `links.ts` lights up the English words linked to the spoken Russian word
+  (fed by an `onActiveWord` callback of `audioSync.ts`); the renderer wraps English words in spans only in
+  paragraphs that links point into. Minimum score 0.6 (`?conf=`), "English link" checkbox to turn it off.
 - `.env.local` holds `VITE_BOOK_ID` (gitignored; `.env.example` is committed). Nothing
   book-specific is hardcoded.
 - Two modes: `npm run dev`, and a static build (`dist/index.html` opened via `file://`).
@@ -203,11 +212,17 @@ copy the existing files aside before running a tool on a real book.
 2. **Java refactor + tests.** Done for `textprep`, `segment`, `chunk` and `align` (tests locked current
    behaviour first, then `Main.java` was split). For `align`, run `tools/align/scripts/golden-check.sh`
    after any change to compare against existing cues on the laptop.
-3. **UI ideas** (after good alignment): translit show/hide toggle; fading translit of
+3. **English comprehension (secondary goal).** Chunks are often big (median 93 Russian words), so the English
+   can't be followed word by word. Plan: opportunistic links at three levels, showing the finest one that is
+   confident and nothing otherwise: (1) sentence groups, (2) phrases or clauses inside them, (3) single-word
+   anchors (names, numbers). Level 1 was built on 2026-11-30 (`tools/link`) and tried on chapter 1: it works well
+   and reads right, but the score cannot yet tell the few wrong links from the right ones (see
+   `tools/link/README.md`). Next: judge by ear/eye, then a verification signal, then level 2.
+4. **UI ideas** (after good alignment): translit show/hide toggle; fading translit of
    spoken words. (The "karaoke bar" idea was built on 2026-11-29 as the **ticker**: a fixed bottom bar with a
    horizontal strip of words, see `web/README.md`. Later ideas for it: dimming that depends on the distance
    from the current word, click a word to seek.)
-4. **A demo:** a screen recording (the audio can't be shared) or a separate pre-built
+5. **A demo:** a screen recording (the audio can't be shared) or a separate pre-built
    static repo with a legal sample.
 
 ### Ways to evaluate sync without a human judge

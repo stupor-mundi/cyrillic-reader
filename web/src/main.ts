@@ -2,6 +2,12 @@ import { loadBook, loadSegmentCues } from "./dataLoader";
 import { renderChapter, getChunkElementById } from "./renderer";
 import { attachAudioSync, type ActiveChange } from "./audioSync";
 import { createTicker, loadTickerEnabled, saveTickerEnabled } from "./ticker";
+import {
+  createLinkHighlighter,
+  loadLinksEnabled,
+  readMinScore,
+  saveLinksEnabled,
+} from "./links";
 import "./styles.css";
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -73,10 +79,33 @@ document.addEventListener("DOMContentLoaded", () => {
       });
 
 
+      const linkHighlighter = bookData.links
+        ? createLinkHighlighter({
+            container,
+            links: bookData.links,
+            minScore: readMinScore(),
+            enabled: loadLinksEnabled(),
+          })
+        : null;
+      if (linkHighlighter) {
+        const linksLabel = document.createElement("label");
+        linksLabel.id = "links-toggle";
+        const linksCheckbox = document.createElement("input");
+        linksCheckbox.type = "checkbox";
+        linksCheckbox.checked = linkHighlighter.isEnabled();
+        linksLabel.append(linksCheckbox, " English link");
+        audioBar.appendChild(linksLabel);
+        linksCheckbox.addEventListener("change", () => {
+          linkHighlighter.setEnabled(linksCheckbox.checked);
+          saveLinksEnabled(linksCheckbox.checked);
+        });
+      }
+
       const baseSyncOpts = {
         audio,
         ruToChunk: bookData.ruToChunk,
         getChunkElById: getChunkElementById,
+        onActiveWord: linkHighlighter?.onActiveWord,
         onActiveChange: (change: ActiveChange) => {
           console.log("Active cue changed:", change);
         },

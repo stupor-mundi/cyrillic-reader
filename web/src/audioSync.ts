@@ -127,6 +127,8 @@ export function attachAudioSync(opts: {
   ruToChunk: Map<string, string>;
   getChunkElById: (chunkId: string) => HTMLElement | null;
   onActiveChange?: (change: ActiveChange) => void;
+  /** Called whenever the spoken word changes; `paragraphId` null and `wordIndex` -1 when detached. */
+  onActiveWord?: (paragraphId: string | null, wordIndex: number) => void;
 }): () => void {
   const {
     audio,
@@ -134,6 +136,7 @@ export function attachAudioSync(opts: {
     ruToChunk,
     getChunkElById,
     onActiveChange,
+    onActiveWord,
   } = opts;
   const cues = cuesData.cues;
   let currentCueIndex = 0;
@@ -169,6 +172,7 @@ export function attachAudioSync(opts: {
     if (cueIndex === lastAppliedCue && spanIndex === lastAppliedSpan) return;
     lastAppliedCue = cueIndex;
     lastAppliedSpan = spanIndex;
+    onActiveWord?.(cue.paragraphId, spanIndex);
     const chunkId = ruToChunk.get(cue.paragraphId);
     if (chunkId == null) return;
     const el = getChunkElById(chunkId);
@@ -302,6 +306,7 @@ export function attachAudioSync(opts: {
       rafId = null;
     }
     lerpTarget = null;
+    onActiveWord?.(null, -1);
     if (lastActiveChunkId != null) {
       getChunkElById(lastActiveChunkId)?.classList.remove("active");
     }

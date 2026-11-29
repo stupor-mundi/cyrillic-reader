@@ -1,4 +1,4 @@
-import type { RuJson, RuParagraph, EnJson, EnParagraph, ChunksJson } from "./types";
+import type { RuJson, RuParagraph, EnJson, EnParagraph, ChunksJson, LinksJson } from "./types";
 
 export function renderChapter(
   container: HTMLElement,
@@ -6,10 +6,17 @@ export function renderChapter(
     ru: RuJson;
     en: EnJson;
     chunks: ChunksJson;
+    links?: LinksJson | null;
     ruToChunk: Map<string, string>;
   }
 ): void {
   container.replaceChildren();
+
+  // English paragraphs that links point into get a span per word, so a link can light up a range.
+  const linkedEnglish = new Set<string>();
+  for (const link of data.links?.links ?? []) {
+    for (const range of link.en) linkedEnglish.add(range.paragraphId);
+  }
 
   const ruById = new Map<string, RuParagraph>();
   for (const p of data.ru.paragraphs) {
@@ -36,7 +43,9 @@ export function renderChapter(
 
     const cyrTexts = chunk.ru.map((id) => ruById.get(id)?.cyr ?? "").filter(Boolean);
     const latTexts = chunk.ru.map((id) => ruById.get(id)?.lat ?? "").filter(Boolean);
-    const enTexts = chunk.en.map((id) => enById.get(id)?.text ?? "").filter(Boolean);
+    const enParagraphs = chunk.en
+      .map((id) => ({ id, text: enById.get(id)?.text ?? "" }))
+      .filter((p) => p.text);
 
     let globalWordIndex = 0;
     for (let pIndex = 0; pIndex < cyrTexts.length; pIndex++) {
@@ -78,10 +87,32 @@ export function renderChapter(
         }
       }
     }
-    enCol.textContent = enTexts.join("\n\n");
+    enParagraphs.forEach((p, i) => {
+      if (i > 0) enCol.appendChild(document.createTextNode("\n\n"));
+      if (linkedEnglish.has(p.id)) appendEnglishWords(enCol, p.id, p.text);
+      else enCol.appendChild(document.createTextNode(p.text));
+    });
 
     chunkDiv.append(cyrCol, latCol, enCol);
     container.appendChild(chunkDiv);
+  }
+}
+
+/**
+ * Appends the text as one span per word (class "ew"), each carrying the whitespace that follows it so
+ * that a highlighted range has no gaps. Words are counted like the Russian ones: runs of non-whitespace.
+ */
+function appendEnglishWords(col: HTMLElement, paragraphId: string, text: string): void {
+  const leading = /^\s*/.exec(text)?.[0] ?? "";
+  if (leading) col.appendChild(document.createTextNode(leading));
+  let index = 0;
+  for (const match of text.matchAll(/\S+\s*/g)) {
+    const span = document.createElement("span");
+    span.className = "ew";
+    span.textContent = match[0];
+    span.dataset.paragraphId = paragraphId;
+    span.dataset.wordIndex = String(index++);
+    col.appendChild(span);
   }
 }
 

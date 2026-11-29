@@ -25,10 +25,12 @@ All data for a book lives in `web/public/data/<bookId>/`:
       en.json
       chunks.json
       audio_index.json
+      links.json                  (optional, from tools/link)
       audio/<file>.mp3            (paths come from audio_index.json)
       cues/<segmentId>.json       (one per segment, e.g. s001.json)
 
-`ru.json`, `en.json`, `chunks.json` and `audio_index.json` are loaded at startup.
+`ru.json`, `en.json`, `chunks.json` and `audio_index.json` are loaded at startup (and `links.json` if there is
+one; without it the English column is plain text and no English highlighting happens).
 The cues of a segment are loaded when that segment is selected. Paragraph IDs are
 global and stable across the book. Cue files reference Russian paragraph IDs
 only; the app builds a paragraph ID to chunk ID index at runtime.
@@ -44,6 +46,7 @@ The book to load is set by `VITE_BOOK_ID`: copy `.env.example` to `.env.local`
     src/staticData.ts   import.meta.glob of public/data/**, used by the file:// build
     src/audioSync.ts    audio events, active cue/word lookup, highlighting, scrolling
     src/ticker.ts       the ticker: fixed bottom bar with a gliding strip of words
+    src/links.ts        lights up the English text linked to the spoken Russian word
     src/renderer.ts     renders chunk rows (Cyrillic / transliteration / English)
     src/styles.css      layout and styling
 
@@ -83,6 +86,24 @@ selector turns it off, and the choice is kept in `localStorage`, key `ticker`).
   (same whitespace split as the page, so standalone dashes appear and pass quickly).
 - While it is on, `body.ticker-on` adds bottom padding to the page so the last row is not hidden.
 
+## English links
+
+If `links.json` exists (made by `tools/link`, see its README for the format), the English text that corresponds
+to the Russian word being spoken is highlighted (`src/links.ts`; light blue, `.ew-linked`).
+
+- The renderer makes one `<span class="ew">` per English word, with `data-paragraph-id` and `data-word-index`, but
+  only in English paragraphs that some link points into (other paragraphs stay plain text). Each span includes the
+  whitespace after the word, so a highlighted range has no gaps. Words are counted as runs of non-whitespace, the
+  same split the tool used.
+- `audioSync.ts` calls `onActiveWord(paragraphId, wordIndex)` whenever the spoken word changes (and
+  `(null, -1)` on detach); `links.ts` looks up the link that covers that Russian word and lights its English ranges,
+  clearing the previous ones. If no link covers the word, nothing is lit. If several links cover it, the finest
+  level wins, then the higher score.
+- Links with `score` below the minimum are ignored: 0.6 by default, `?conf=0.8` in the page URL to change it
+  (0 to 1). The "English link" checkbox in the audio bar switches the feature off (kept in `localStorage`, key
+  `enLinks`; on by default). The checkbox only appears when the book has links.
+- Only the chapters that `tools/link` was run for have links; elsewhere nothing is highlighted.
+
 ## Development
 
     npm install
@@ -98,7 +119,7 @@ The static build works from `file://` without a server.
 2. `public/data/<bookId>/` is a **separate copy** of the book data, not a link to the top-level `data/`.
    After re-running `align` (or any other tool), copy the new files over, e.g.
    `cp data/<bookId>/cues/s*.json web/public/data/<bookId>/cues/`. Make sure it contains `ru.json`, `en.json`, `chunks.json`,
-   `audio_index.json` and all `cues/*.json`. `src/staticData.ts` bundles them at build time.
+   `audio_index.json` and all `cues/*.json` (and `links.json`, if you have it; it is optional). `src/staticData.ts` bundles them at build time.
 3. Run `npm run build`.
 4. Open `dist/index.html` in a browser. Vite copies `public/` into `dist/`, so
    the audio ends up in `dist/data/<bookId>/audio/`. The audio is loaded from

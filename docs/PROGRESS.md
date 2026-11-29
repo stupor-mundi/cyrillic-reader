@@ -6,6 +6,9 @@ Each entry: what changed, which files, what is still open. Read `PROJECT.md` fir
 
 ## Next / blocked on the other machine
 
+- `[laptop]` English links, level 1: judge `s001` by ear and eye in the reader (`?conf=` to try thresholds), then
+  decide: a verification signal for the score (a second model call or agreement between two answers), run the other
+  13 chapters (about a minute and 17 calls each), then level 2 (phrases inside a sentence group).
 - `[laptop]` Listen-check the new `wordStarts` (sample about 15 words per chapter); the automated check
   agrees with the aligner by construction, so it is not independent proof.
 - `[idle]` Small safe fixes (see "Open small tasks").
@@ -20,6 +23,39 @@ Each entry: what changed, which files, what is still open. Read `PROJECT.md` fir
 - Chapter switching has no guard against two quick switches overlapping (the slower cue load could win).
 
 ## Log
+
+### 2026-11-30 `[laptop]` (English links, level 1: sentence level)
+
+- Goal: the secondary aim is to follow the English meaning while hearing and seeing the Russian, but chunks are
+  large (median 93 Russian words), so the English can't be matched word by word. Agreed plan: opportunistic links
+  at three levels (sentence, phrase, word), show the finest confident one, highlight nothing otherwise. Done in
+  steps; this entry is level 1 on chapter 1.
+- New tool `tools/link` (Java, same layout as `chunk`; `LlmClient` and `AnthropicClient` copied, the tools share no
+  code): `SentenceSplitter` (one rule for both languages, careful with initials, abbreviations and dialogue
+  dashes), `PromptBuilder`, `ResponseParser`, `GroupValidator` (every sentence number exactly once, in order),
+  `SentenceAligner` (up to 4 attempts), `ChunkLinker` (a chunk with one sentence per side needs no model call),
+  `LinkBuilder` and `Scoring` (score = model confidence x length plausibility), `LinksFile` (merges, so the book can
+  be done segment by segment), `CoverageReport`, `Main` (`[segmentId]`, `--dry-run`). 38 tests, no real API call in
+  tests. Output `links.json`, documented in `tools/link/README.md` and the root README.
+- Ran on `s001` (18 chunks, 193 + 193 sentences, 174 links, 17 API calls, about a minute, no retries needed).
+  Coverage at score >= 0.5 / 0.7 / 0.85: Russian 97 / 92 / 73 %. I read many pairs (all of chunk c000017, the 12
+  lowest scores, and c000014): they are right apart from a few cases where the translator dropped or added a
+  clause (for example a dropped proverb), which the sentence level can't express. Those are what level 2 is for.
+- A first run exposed a splitter flaw (a speaker change after `…!» —` was not a boundary, so one Russian sentence
+  held two speakers); fixed with a lookahead past the dash and re-ran.
+- Finding: the model says "high" for 170 of 174 links, and the length term lowers the score of correct links with a
+  wordy translation, so the score is a weak separator. Not enough to pick a good threshold; the default 0.6 hides only
+  the 4 lowest links of `s001`.
+- Web: `links.ts` (new), `audioSync.ts` gets an optional `onActiveWord` callback, `renderer.ts` wraps English words
+  in `<span class="ew">` only in paragraphs that links point into, `dataLoader.ts` / `staticData.ts` load
+  `links.json` as an optional file (dev and `file://` bundle), `types.ts` has `Link`/`LinksJson`, "English link"
+  checkbox (localStorage `enLinks`), `?conf=` threshold, light blue `.ew-linked`.
+- Checked in the browser on the dev server (seeking to nine points in chapter 1: the lit English matches the Russian
+  word; at one point nothing is lit, as intended), `npm run build` passes and bundles `links.json`. Not checked: opening
+  `dist/index.html` over `file://`, and not judged by ear during playback.
+- `links.json` lives in `data/pushkin_kd/` and is copied to `web/public/data/pushkin_kd/` (gitignored, like the rest).
+- Open: a verification signal for the score; level 2 and 3; the other 13 chapters; whether a link should linger a
+  moment after its Russian words end (now it clears at once).
 
 ### 2026-11-29 `[laptop]` (ticker, the "karaoke bar")
 

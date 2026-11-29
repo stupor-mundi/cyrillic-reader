@@ -1,4 +1,4 @@
-import type { RuJson, EnJson, ChunksJson, CuesJson } from "./types";
+import type { RuJson, EnJson, ChunksJson, CuesJson, LinksJson } from "./types";
 import * as staticData from "./staticData";
 
 export interface AudioSegment {
@@ -20,11 +20,21 @@ async function fetchJson<T>(url: string): Promise<T> {
   return res.json() as Promise<T>;
 }
 
+/** Like fetchJson, but a missing or unreadable file gives null (the dev server answers 404s with index.html). */
+async function fetchOptionalJson<T>(url: string): Promise<T | null> {
+  try {
+    return await fetchJson<T>(url);
+  } catch {
+    return null;
+  }
+}
+
 export async function loadBook(bookId: string): Promise<{
   ru: RuJson;
   en: EnJson;
   chunks: ChunksJson;
   audioIndex: AudioIndexJson;
+  links: LinksJson | null;
   ruToChunk: Map<string, string>;
 }> {
   if (window.location.protocol === 'file:') {
@@ -38,16 +48,18 @@ export async function loadBook(bookId: string): Promise<{
         ruToChunk.set(paragraphId, chunk.id);
       }
     }
-    return { ru, en, chunks, audioIndex, ruToChunk };
+    const links = (staticData.staticLinks as LinksJson | undefined) ?? null;
+    return { ru, en, chunks, audioIndex, links, ruToChunk };
   }
 
   const base = `/data/${bookId}`;
 
-  const [ru, en, chunks, audioIndex] = await Promise.all([
+  const [ru, en, chunks, audioIndex, links] = await Promise.all([
     fetchJson<RuJson>(`${base}/ru.json`),
     fetchJson<EnJson>(`${base}/en.json`),
     fetchJson<ChunksJson>(`${base}/chunks.json`),
     fetchJson<AudioIndexJson>(`${base}/audio_index.json`),
+    fetchOptionalJson<LinksJson>(`${base}/links.json`),
   ]);
 
   const ruToChunk = new Map<string, string>();
@@ -57,7 +69,7 @@ export async function loadBook(bookId: string): Promise<{
     }
   }
 
-  return { ru, en, chunks, audioIndex, ruToChunk };
+  return { ru, en, chunks, audioIndex, links, ruToChunk };
 }
 
 export async function loadSegmentCues(

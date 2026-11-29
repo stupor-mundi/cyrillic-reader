@@ -33,6 +33,34 @@ export interface ChunksJson {
   readonly chunks: readonly Chunk[];
 }
 
+// links.json – Russian-English links (tools/link)
+/** Words `from`..`to` (inclusive, 0-based) of a paragraph, counted over its whitespace-separated words. */
+export interface LinkRange {
+  readonly paragraphId: string;
+  readonly from: number;
+  readonly to: number;
+}
+
+/**
+ * Russian text and English text that say the same thing. `ru` and `en` each have one range per
+ * paragraph they touch. `score` (0..1) is a heuristic for whether to show the link; the other
+ * fields are informational.
+ */
+export interface Link {
+  readonly chunk: string;
+  readonly level: "sentence" | "phrase" | "word";
+  readonly score: number;
+  readonly confidence?: "high" | "medium" | "low";
+  readonly lengthRatio?: number;
+  readonly ru: readonly LinkRange[];
+  readonly en: readonly LinkRange[];
+}
+
+export interface LinksJson {
+  readonly bookId: string;
+  readonly links: readonly Link[];
+}
+
 // cues.json – Cueing output
 /** A word as heard in the audio (WhisperX output), with its time span in seconds. */
 export interface CueWord {
