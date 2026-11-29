@@ -43,6 +43,7 @@ The book to load is set by `VITE_BOOK_ID`: copy `.env.example` to `.env.local`
     src/dataLoader.ts   fetches JSON (dev) or reads bundled JSON (file://)
     src/staticData.ts   import.meta.glob of public/data/**, used by the file:// build
     src/audioSync.ts    audio events, active cue/word lookup, highlighting, scrolling
+    src/ticker.ts       the ticker: fixed bottom bar with a gliding strip of words
     src/renderer.ts     renders chunk rows (Cyrillic / transliteration / English)
     src/styles.css      layout and styling
 
@@ -62,6 +63,25 @@ The book to load is set by `VITE_BOOK_ID`: copy `.env.example` to `.env.local`
 - Scrolling follows the active word with a smoothed (lerp, factor 0.008)
   `requestAnimationFrame` loop; seeks scroll instantly.
 - Paragraphs without a cue are rendered but never highlighted.
+
+## Ticker
+
+A bar fixed at the bottom of the page (`src/ticker.ts`, on by default; the "Ticker" checkbox next to the speed
+selector turns it off, and the choice is kept in `localStorage`, key `ticker`).
+
+- It shows a horizontal strip of words, each as Cyrillic with the transliteration below. The word being spoken sits
+  at a fixed point (a third of the bar width from the left) and the strip glides to the left in step with the audio,
+  so the next words are visible ahead. Words other than the current one are dimmed (all alike, for now).
+- The current word is filled with a colour from left to right as it is spoken.
+- The strip flows across paragraph boundaries. Only a window of about 60 words around the current one is in
+  the DOM; it is rebuilt when the current word gets near its edge.
+- The position is computed from the audio time on every frame (the same clock and `?lead=` as the highlight, in the
+  same `requestAnimationFrame` style), from `wordStarts`: it moves from the left edge of the current word to the left
+  edge of the next one, so changing word causes no jump. The glide over one word lasts until the next word starts,
+  but at most 0.25 s + 0.12 s per letter, so a pause is spent resting on the next word. Seeking jumps at once.
+- It only uses cues that have `wordStarts` (older cues are skipped) and takes the words from `ru.json`
+  (same whitespace split as the page, so standalone dashes appear and pass quickly).
+- While it is on, `body.ticker-on` adds bottom padding to the page so the last row is not hidden.
 
 ## Development
 

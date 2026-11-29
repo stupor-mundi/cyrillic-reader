@@ -16,10 +16,28 @@ Each entry: what changed, which files, what is still open. Read `PROJECT.md` fir
 
 ### Open small tasks (safe for the idle machine)
 
-- Transliteration show/hide toggle.
+- Transliteration show/hide toggle (for the three-column text; the ticker has its own on/off checkbox).
 - Chapter switching has no guard against two quick switches overlapping (the slower cue load could win).
 
 ## Log
+
+### 2026-11-29 `[laptop]` (ticker, the "karaoke bar")
+
+- New `web/src/ticker.ts`: a bar fixed at the bottom with a horizontal strip of words (Cyrillic, transliteration
+  below). The current word stays at a fixed point (33% of the width), the strip glides left from the audio time and
+  `wordStarts` (left edge of the word to the left edge of the next, capped per word so pauses are rests), the current
+  word is filled with a colour as it is spoken, other words are dimmed alike. It flows across paragraphs, keeps about
+  60 words in the DOM, and skips cues without `wordStarts`. On/off checkbox "Ticker" in the audio bar, saved in
+  `localStorage` (on by default).
+- Wiring: `main.ts` creates the ticker, calls `setCues` on every chapter change; `audioSync.ts` now exports
+  `readLeadSeconds` (the ticker uses the same lead); CSS appended to `styles.css`.
+- Checked in the browser on the dev server: current word and fill, glide is monotone with steps of at most about
+  25 px per frame at 1x, rebuild of the word window, toggle and its persistence, chapter switch; and the production
+  bundle served over HTTP. **Not** checked: opening `dist/index.html` over `file://` (the browser tool refuses
+  `file://`); nothing in the ticker needs a server (no fetch, storage access is in try/catch), but open it once
+  by hand. Also not judged by ear/eye over a long stretch: that is the user's test.
+- Open: dimming by distance from the current word, click a word to seek, and the small tuning knobs
+  (`ANCHOR`, `WINDOW_WORDS`, the per-word glide cap) in `ticker.ts`.
 
 ### 2026-11-27 `[laptop]` (README audit against the code)
 

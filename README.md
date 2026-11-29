@@ -260,6 +260,9 @@ Behavior:
 - The active word within the paragraph is highlighted in the Cyrillic and transliteration columns
 - Cues for each segment are loaded on demand when that segment is selected
 - Paragraphs with no cue are rendered normally but not highlighted
+- A "ticker" bar fixed at the bottom shows a strip of words (Cyrillic with transliteration) that glides
+  sideways in step with the audio; the current word is filled with a colour as it is spoken. It can be
+  switched off with the "Ticker" checkbox next to the speed selector
 
 ---
 

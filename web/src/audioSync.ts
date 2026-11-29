@@ -73,7 +73,7 @@ function findSpanIndexForCue(cue: Cue, time: number): number {
  */
 const DEFAULT_LEAD_SECONDS = 0.12;
 
-function readLeadSeconds(): number {
+export function readLeadSeconds(): number {
   const raw = new URLSearchParams(window.location.search).get("lead");
   const value = raw === null ? NaN : parseFloat(raw);
   return Number.isFinite(value) && value >= -0.5 && value <= 1

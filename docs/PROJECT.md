@@ -204,7 +204,9 @@ copy the existing files aside before running a tool on a real book.
    behaviour first, then `Main.java` was split). For `align`, run `tools/align/scripts/golden-check.sh`
    after any change to compare against existing cues on the laptop.
 3. **UI ideas** (after good alignment): translit show/hide toggle; fading translit of
-   spoken words; a fixed "karaoke bar" with the current word large.
+   spoken words. (The "karaoke bar" idea was built on 2026-11-29 as the **ticker**: a fixed bottom bar with a
+   horizontal strip of words, see `web/README.md`. Later ideas for it: dimming that depends on the distance
+   from the current word, click a word to seek.)
 4. **A demo:** a screen recording (the audio can't be shared) or a separate pre-built
    static repo with a legal sample.
 

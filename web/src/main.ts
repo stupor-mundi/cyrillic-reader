@@ -1,6 +1,7 @@
 import { loadBook, loadSegmentCues } from "./dataLoader";
 import { renderChapter, getChunkElementById } from "./renderer";
 import { attachAudioSync, type ActiveChange } from "./audioSync";
+import { createTicker, loadTickerEnabled, saveTickerEnabled } from "./ticker";
 import "./styles.css";
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -83,6 +84,25 @@ document.addEventListener("DOMContentLoaded", () => {
 
       let detach = attachAudioSync({ ...baseSyncOpts, cues });
 
+      const ticker = createTicker({
+        audio,
+        ruById: new Map(bookData.ru.paragraphs.map((p) => [p.id, p])),
+        enabled: loadTickerEnabled(),
+      });
+      ticker.setCues(cues);
+
+      const tickerLabel = document.createElement("label");
+      tickerLabel.id = "ticker-toggle";
+      const tickerCheckbox = document.createElement("input");
+      tickerCheckbox.type = "checkbox";
+      tickerCheckbox.checked = ticker.isEnabled();
+      tickerLabel.append(tickerCheckbox, " Ticker");
+      audioBar.appendChild(tickerLabel);
+      tickerCheckbox.addEventListener("change", () => {
+        ticker.setEnabled(tickerCheckbox.checked);
+        saveTickerEnabled(tickerCheckbox.checked);
+      });
+
       chapterSelect.addEventListener("change", async () => {
         const nextSegment = segments.find((s) => s.id === chapterSelect.value);
         if (!nextSegment) return;
@@ -92,6 +112,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
         detach();
         detach = attachAudioSync({ ...baseSyncOpts, cues: nextCues });
+        ticker.setCues(nextCues);
         audio.currentTime = 0;
         audio.dispatchEvent(new Event("seeked"));
       });
