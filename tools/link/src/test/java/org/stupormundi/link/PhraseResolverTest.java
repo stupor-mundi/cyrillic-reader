@@ -147,8 +147,8 @@ class PhraseResolverTest {
 
     @Test
     void normalizeKeepsLettersAndDigitsOnly() {
-        assertEquals("отец", PhraseResolver.normalize("Отец,"));
-        assertEquals("17", PhraseResolver.normalize("«17»"));
-        assertEquals("", PhraseResolver.normalize("—"));
+        assertEquals("отец", SpanLocator.normalize("Отец,"));
+        assertEquals("17", SpanLocator.normalize("«17»"));
+        assertEquals("", SpanLocator.normalize("—"));
     }
 }

@@ -50,7 +50,8 @@ The only book so far is Pushkin, *The Captain's Daughter* (bookId `pushkin_kd`,
    links between the Russian and English text of each chunk, made by an LLM (same API and key as `chunk`) that
    groups numbered sentences, strictly validated. Level 2 (`--phrases`, 2026-11-30): phrase links inside the
    sentence links, from word spans the model returns with an echo of the text that the tool checks. Level 1 is
-   done for the whole book; level 2 too (5,127 phrase links).
+   done for the whole book; level 2 too (5,127 phrase links). Level 3 (`--words`, words inside phrases) so far
+   only for chapter 1.
 7. **web**: loads all the JSON and plays the audio.
 
 ## Data formats
@@ -220,7 +221,8 @@ copy the existing files aside before running a tool on a real book.
    anchors (names, numbers). Level 1 was built on 2026-11-30 (`tools/link`) and tried on chapter 1: it works well
    and reads right, but the score cannot yet tell the few wrong links from the right ones (see
    `tools/link/README.md`). Level 2 (phrases, `--phrases`) was built the same day and tried on chapter 1 (the pairs read well; the reader
-   lights a light sentence with a stronger phrase inside). Next: judge level 2 by ear/eye, then maybe a verification signal for the score and level 3.
+   lights a light sentence with a stronger phrase inside). Level 3 (words, `--words`) was built on 2026-11-30 and tried on chapter 1. Next: decide whether to run it for
+   the rest of the book (about 410k input and 345k output tokens), then maybe a verification signal for the score.
 4. **UI ideas** (after good alignment): translit show/hide toggle; fading translit of
    spoken words. (The "karaoke bar" idea was built on 2026-11-29 as the **ticker**: a fixed bottom bar with a
    horizontal strip of words, see `web/README.md`. Later ideas for it: dimming that depends on the distance

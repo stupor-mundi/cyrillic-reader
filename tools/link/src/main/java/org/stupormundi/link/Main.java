@@ -12,15 +12,16 @@ import java.util.Set;
 
 /**
  * Command line entry point: links the Russian and English text of each chunk and writes
- * {@code links.json}: at sentence level, or with {@code --phrases} at phrase level inside the sentence links.
+ * {@code links.json}: at sentence level, or with {@code --phrases} at phrase level inside the sentence links, with {@code --words} at word level inside the phrase links.
  */
 public class Main {
 
     private static final String USAGE = """
-            Usage: java -jar link.jar <dataDir> <bookId> [segmentId] [--phrases] [--dry-run]
+            Usage: java -jar link.jar <dataDir> <bookId> [segmentId] [--phrases | --words] [--dry-run]
               segmentId  only the chunks of that segment (from audio_index.json); default: all chunks
               --phrases  phrase level: look inside the sentence links already in links.json
-              --dry-run  only split into sentences (or, with --phrases, count what would be sent);
+              --words    word level: look inside the phrase links already in links.json
+              --dry-run  only split into sentences (or, with --phrases/--words, count what would be sent);
                          no model calls, nothing written
             """;
 
@@ -30,22 +31,39 @@ public class Main {
         } catch (Exception e) {
             System.err.println("Fatal error: " + e.getMessage());
             e.printStackTrace(System.err);
+            printUsage();
             System.exit(1);
+        }
+        printUsage();
+    }
+
+    private static void printUsage() {
+        String usage = AnthropicClient.usageSummary();
+        if (usage != null) {
+            System.err.println(usage);
         }
     }
 
     private static void run(String[] args) throws Exception {
         boolean dryRun = false;
         boolean phrases = false;
+        boolean words = false;
         List<String> positional = new ArrayList<>();
         for (String arg : args) {
             if (arg.equals("--dry-run")) {
                 dryRun = true;
             } else if (arg.equals("--phrases")) {
                 phrases = true;
+            } else if (arg.equals("--words")) {
+                words = true;
             } else {
                 positional.add(arg);
             }
+        }
+        if (phrases && words) {
+            System.err.println("Error: --phrases and --words are separate runs.");
+            System.err.println(USAGE);
+            System.exit(1);
         }
         if (positional.size() < 2 || positional.size() > 3) {
             System.err.println("Error: expected <dataDir> <bookId> [segmentId]");
@@ -76,8 +94,13 @@ public class Main {
         }
         System.err.println("Chunks to process: " + chunks.size());
 
-        if (phrases) {
-            runPhrases(baseDir, bookId, chunksFile, chunks, ruById, enById, dryRun);
+        if (phrases || words) {
+            LlmClient llm = null;
+            if (!dryRun) {
+                llm = new AnthropicClient(apiKey());
+            }
+            LevelLinker<?> linker = phrases ? new PhraseLinker(llm, ruById, enById) : new WordLinker(llm, ruById, enById);
+            runLevel(baseDir, bookId, chunksFile, chunks, linker, dryRun);
             return;
         }
 
@@ -91,11 +114,7 @@ public class Main {
             return;
         }
 
-        String apiKey = System.getenv("ANTHROPIC_API_KEY");
-        if (apiKey == null || apiKey.isBlank()) {
-            throw new IllegalStateException("Environment variable ANTHROPIC_API_KEY must be set.");
-        }
-        ChunkLinker linker = new ChunkLinker(new SentenceAligner(new AnthropicClient(apiKey)), ruById, enById);
+        ChunkLinker linker = new ChunkLinker(new SentenceAligner(new AnthropicClient(apiKey())), ruById, enById);
 
         List<ChunkLinker.Result> results = new ArrayList<>();
         List<Link> newLinks = new ArrayList<>();
@@ -124,57 +143,63 @@ public class Main {
         System.err.println("Wrote " + baseDir.resolve("links.json"));
     }
 
-    /** Phrase level: asks about the sentence links of each chunk and adds the phrase links. */
-    private static void runPhrases(Path baseDir, String bookId, Inputs.ChunksFile chunksFile,
-                                   List<Inputs.ChunkEntry> chunks, Map<String, Inputs.RuParagraph> ruById,
-                                   Map<String, Inputs.EnParagraph> enById, boolean dryRun) throws Exception {
+    private static String apiKey() {
+        String apiKey = System.getenv("ANTHROPIC_API_KEY");
+        if (apiKey == null || apiKey.isBlank()) {
+            throw new IllegalStateException("Environment variable ANTHROPIC_API_KEY must be set.");
+        }
+        return apiKey;
+    }
+
+    /** A finer level (phrases, words): asks about the parent links of each chunk and adds the links found. */
+    private static void runLevel(Path baseDir, String bookId, Inputs.ChunksFile chunksFile,
+                                 List<Inputs.ChunkEntry> chunks, LevelLinker<?> linker, boolean dryRun)
+            throws Exception {
         Path linksPath = baseDir.resolve("links.json");
         LinksFile existing = read(linksPath, LinksFile.class);
-        Map<String, List<Link>> sentenceLinks = new HashMap<>();
+        Map<String, List<Link>> parentLinks = new HashMap<>();
         for (Link link : existing.links()) {
-            if (LinkBuilder.LEVEL_SENTENCE.equals(link.level())) {
-                sentenceLinks.computeIfAbsent(link.chunk(), k -> new ArrayList<>()).add(link);
+            if (linker.parentLevel().equals(link.level())) {
+                parentLinks.computeIfAbsent(link.chunk(), k -> new ArrayList<>()).add(link);
             }
         }
 
-        LlmClient llm = null;
-        if (!dryRun) {
-            String apiKey = System.getenv("ANTHROPIC_API_KEY");
-            if (apiKey == null || apiKey.isBlank()) {
-                throw new IllegalStateException("Environment variable ANTHROPIC_API_KEY must be set.");
-            }
-            llm = new AnthropicClient(apiKey);
-        }
-        PhraseLinker linker = new PhraseLinker(llm, ruById, enById);
-
-        List<PhraseLinker.Result> results = new ArrayList<>();
+        List<LevelLinker.Result> results = new ArrayList<>();
         List<Link> newLinks = new ArrayList<>();
         Set<String> processed = new HashSet<>();
+        int totalUnits = 0;
+        int totalBatches = 0;
         int n = 0;
         for (Inputs.ChunkEntry chunk : chunks) {
             n++;
-            List<Link> links = sentenceLinks.get(chunk.id());
+            List<Link> links = parentLinks.get(chunk.id());
             if (links == null) {
-                System.err.printf("[%d/%d] %s: no sentence links, skipped%n", n, chunks.size(), chunk.id());
+                System.err.printf("[%d/%d] %s: no %s links, skipped%n", n, chunks.size(), chunk.id(), linker.parentLevel());
                 continue;
             }
             if (dryRun) {
                 List<PhraseUnit> units = linker.units(links);
-                System.out.printf("%s: %d sentence links, %d long enough, %d batches%n", chunk.id(), links.size(),
-                        units.size(), PhraseLinker.batches(units).size());
+                int batches = linker.batchesOf(units).size();
+                totalUnits += units.size();
+                totalBatches += batches;
+                System.out.printf("%s: %d %s links, %d worth looking into, %d batches%n", chunk.id(), links.size(),
+                        linker.parentLevel(), units.size(), batches);
                 continue;
             }
-            PhraseLinker.Result result = linker.link(chunk.id(), links);
-            System.err.printf("[%d/%d] %s: %d sentence links looked into -> %d phrases%s%n", n, chunks.size(), chunk.id(),
-                    result.units(), result.links().size(), result.failedBatches() > 0 ? " (SOME BATCHES FAILED)" : "");
+            LevelLinker.Result result = linker.link(chunk.id(), links);
+            System.err.printf("[%d/%d] %s: %d %s links looked into -> %d %s links%s%n", n, chunks.size(), chunk.id(),
+                    result.units(), linker.parentLevel(), result.links().size(), linker.level(),
+                    result.failedBatches() > 0 ? " (SOME BATCHES FAILED)" : "");
             results.add(result);
-            // A chunk with a failed batch keeps its old phrase links; the others are replaced.
+            // A chunk with a failed batch keeps its old links of this level; the others are replaced.
             if (result.failedBatches() == 0) {
                 newLinks.addAll(result.links());
                 processed.add(chunk.id());
             }
         }
         if (dryRun) {
+            System.out.printf("Total: %d %s links to look into, %d batches (model calls)%n", totalUnits,
+                    linker.parentLevel(), totalBatches);
             return;
         }
 
@@ -182,9 +207,9 @@ public class Main {
         for (Inputs.ChunkEntry c : chunksFile.chunks()) {
             chunkOrder.add(c.id());
         }
-        LinksFile.merge(linksPath, PhraseResolver.LEVEL_PHRASE, bookId, chunkOrder, processed, newLinks);
+        LinksFile.merge(linksPath, linker.level(), bookId, chunkOrder, processed, newLinks);
         System.err.println();
-        System.err.print(PhraseReport.format(results));
+        System.err.print(PhraseReport.format(results, linker.parentLevel(), linker.level()));
         System.err.println("Wrote " + linksPath);
     }
 

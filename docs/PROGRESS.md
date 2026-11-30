@@ -6,15 +6,12 @@ Each entry: what changed, which files, what is still open. Read `PROJECT.md` fir
 
 ## Next / blocked on the other machine
 
-- `[laptop]` English links, levels 1 and 2 are done for the whole book: judge them by ear and eye in the reader
-  (`?conf=` to try thresholds). Later: a verification signal for the score and maybe level 3 (words). Chunk
-  `c000031` has no links (see the 2026-11-30 entries).
-  Before any model run for level 3: top up the API credits first (the first phrase run died on empty credits;
-  a full phrase run is about 390k input and 280k output tokens, and an all-words level would cost about the
-  same). Cheaper first step: a deterministic pass (names, digits, transliteration similarity) inside the
-  existing phrase pairs, tried on chapter 1 only; or a smaller model for word matching inside phrases.
-  Phrase size is set by the prompt ("about 2 to 10 words", median 4 Russian words); change it in
-  `PhrasePromptBuilder.java` for longer phrases.
+- `[laptop]` English links: levels 1 and 2 are done for the whole book, level 3 (words, `--words`) for chapter 1
+  only. Judge the words by eye and ear in the reader (`?conf=` to try thresholds), then decide whether to run
+  `--words` for chapters 2 to 14 (about 320 calls, 410k input and 345k output tokens, about 65 minutes; check the
+  API credits first; `--dry-run` shows the number of calls, a run prints its real token usage at the end). Later:
+  a verification signal for the score. Chunk `c000031` has no links (see the 2026-11-30 entries). Phrase size is
+  set by the prompt ("about 2 to 10 words", median 4 Russian words); change it in `PhrasePromptBuilder.java`.
 - `[laptop]` Listen-check the new `wordStarts` (sample about 15 words per chapter); the automated check
   agrees with the aligner by construction, so it is not independent proof.
 - `[idle]` Small safe fixes (see "Open small tasks").
@@ -29,6 +26,27 @@ Each entry: what changed, which files, what is still open. Read `PROJECT.md` fir
 - Chapter switching has no guard against two quick switches overlapping (the slower cue load could win).
 
 ## Log
+
+### 2026-11-30 `[laptop]` (English links, level 3: words)
+
+- Added `--words` to `tools/link`: inside each phrase link (score at least 0.6, at least 3 words on both sides)
+  the model matches content words, as compact arrays `[ruFirst, ruLast, enFirst, enLast, ruText, enText,
+  confidence]`; one side is one word, the other one to three. Checked with the echoed text like the phrases.
+- Refactor to share code: `LevelLinker` (units, batches, retries; `PhraseLinker` and the new `WordLinker` extend
+  it), `SpanLocator` (the echo check and repair, moved out of `PhraseResolver`), `PhraseUnit.sentence` is now
+  `parent`. New: `WordLinker`, `WordPromptBuilder`, `WordResolver`, `WordResponse`. `PhraseReport` takes level
+  names. `Main` has one `runLevel` for `--phrases` and `--words`.
+- `AnthropicClient` now sums the token usage and `Main` prints it at the end of a run (`API usage: ...`).
+- 71 tests pass (14 new).
+- Chapter 1 (`s001`): 275 phrase links, 21 calls, 30,189 input and 25,464 output tokens (measured); 629 word links
+  kept (532 high, 84 medium, 13 low). The high ones read right; medium and low about half wrong, so for words
+  "medium" is worth 0.5 (hidden at the default threshold 0.6, shown with `?conf=0.5`). Chapter 1 was run twice
+  (the first run used 0.6 for medium); the file holds the second.
+- Web: no code change needed, `links.ts` already lights each level on its own; `.ew-word` is the strongest blue.
+  Checked in the browser (sentence, phrase and word light up together; typecheck clean).
+- Local backups (gitignored): `data/pushkin_kd/links.bak-20261130.json` (sentence and phrase levels only) and
+  `links.bak-20261130-ch1words.json` (with chapter 1 words).
+- Not done: words for chapters 2 to 14, a score verification signal.
 
 ### 2026-11-30 `[laptop]` (English links, level 2: phrases)
 

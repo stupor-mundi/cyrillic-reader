@@ -2,20 +2,23 @@
 
 Java 21 / Maven tool. Links the Russian text of each chunk to the English text that says the same thing, so
 the web reader can light up the English while the Russian is spoken. **Level 1** links sentences; **level 2**
-(`--phrases`) links phrases inside the sentence links. A word level is planned (see "Levels" below).
+(`--phrases`) links phrases inside the sentence links; **level 3** (`--words`) links single words inside the
+phrase links.
 
 ## Usage
 
-    java -jar target/link-0.1.0.jar <dataDir> <bookId> [segmentId] [--phrases] [--dry-run]
+    java -jar target/link-0.1.0.jar <dataDir> <bookId> [segmentId] [--phrases | --words] [--dry-run]
 
 Example (one chapter, which is how it was tried first):
 
     java -jar target/link-0.1.0.jar ../../data pushkin_kd s001            # level 1, sentences
     java -jar target/link-0.1.0.jar ../../data pushkin_kd s001 --phrases  # level 2, needs level 1 first
+    java -jar target/link-0.1.0.jar ../../data pushkin_kd s001 --words    # level 3, needs level 2 first
 
 - `segmentId` (from `audio_index.json`): only the chunks that contain a paragraph of that segment. Without
   it, all chunks are done.
 - `--phrases`: level 2, see "Level 2: phrases" below. It reads the sentence links already in `links.json`.
+- `--words`: level 3, see "Level 3: words" below. It reads the phrase links already in `links.json`.
 - `--dry-run`: only splits into sentences (with `--phrases`: counts what would be sent) and prints the counts
   per chunk; no model calls, nothing written.
 
@@ -29,9 +32,9 @@ chunk: a chapter takes about a minute.
     Output: <dataDir>/<bookId>/links.json
 
 Running again for another segment keeps the links of the other chunks and replaces those of the chunks it
-processed (a chunk the model never answered validly keeps its old links). Replacing is per level: a level 1 run
-of a chunk also drops that chunk's phrase links (they hang on the sentence links and would be stale); a level 2
-run keeps the sentence links and replaces only the phrase links. A coverage summary is printed to
+processed (a chunk the model never answered validly keeps its old links). Replacing is per level: a run
+of a chunk also drops that chunk's links of all finer levels (they hang on the coarser links and would be
+stale) and keeps the coarser ones; a level 3 run replaces only the word links. A coverage summary is printed to
 stderr at the end.
 
 ## links.json
@@ -50,7 +53,7 @@ stderr at the end.
   whitespace-separated words, which is the split the web reader uses for its spans (the Russian ones, so
   standalone dashes count). A link has one range per paragraph it touches (a group of sentences may cross
   a paragraph break); ranges are in reading order.
-- `level`: `"sentence"` or `"phrase"`; `"word"` is reserved for finer links. Where a word is in several
+- `level`: `"sentence"`, `"phrase"` or `"word"`. Where a word is in several
   links the reader uses the finest level.
 - `score` (0..1): the number the reader compares with its threshold (default 0.6, `?conf=` in the URL).
   It is a heuristic ranking, **not a probability**: `confidence value * (0.5 + 0.5 * length plausibility)`,
@@ -94,12 +97,30 @@ batch keeps its old phrase links. Score: as for sentences (label and length rati
 Classes: `PhraseLinker` (units, batches, retries), `PhrasePromptBuilder`, `PhraseResolver` (checks and
 repair), `PhraseReport`.
 
+## Level 3: words
+
+For each phrase link with a score of at least 0.6 (`WordLinker.MIN_PARENT_SCORE`) and at least 3 words on both
+sides (`MIN_WORDS`; in shorter phrases the phrase is the anchor), the model gets both sides numbered (up to about
+120 Russian words of such phrases per call) and returns matches as compact arrays
+`[ruFirst, ruLast, enFirst, enLast, "ruText", "enText", "confidence"]`. Rules in the prompt: content words only
+(nouns, verbs, adjectives, adverbs, numerals, names; no articles, prepositions, particles), one side exactly one
+word and the other one to three consecutive words, no overlaps, only what it is sure of. Checking is as for
+phrases, with the echoed text as the truth (`SpanLocator`, shared with `PhraseResolver`): repair if unique (score
+times 0.85), else drop; also dropped: a bad label, overlap, a span longer than 3 words, neither side one word.
+
+Score: the lower of the phrase's score and the label's worth. For words "high" is worth 0.9, "medium" 0.5 and
+"low" 0.3 (`WordResolver.confidenceValue`), stricter than before because read by eye the medium and low words were
+about half wrong: medium words are hidden by default and show with `?conf=0.5`.
+
+Classes: `LevelLinker` (the shared base of `PhraseLinker` and `WordLinker`: units, batches, retries),
+`WordPromptBuilder`, `WordResolver`, `WordResponse`. At the end of a run the real token usage is printed
+(`API usage: ...`).
+
 ## Levels
 
-Level 1 gives the English *sentence group* for the Russian word being spoken, level 2 the *phrase* inside it. A
-level 3 (single-word anchors such as names and numbers) would be another `level` in the same file. The reader
-lights each level on its own (a light sentence, a stronger phrase inside it). In all levels the rule is: when
-no link is confident enough, highlight nothing.
+Level 1 gives the English *sentence group* for the Russian word being spoken, level 2 the *phrase* inside it,
+level 3 the *word*. The reader lights each level on its own (light sentence, stronger phrase, strongest word).
+In all levels the rule is: when no link is confident enough, highlight nothing.
 
 ## First results (chapter 1, `s001`, 2026-11-30)
 
@@ -115,6 +136,15 @@ from bad. A second, independent check (for example a verification call) is the l
 (37 repaired from the echoed text, 13 dropped). Phrases cover 88 % of the Russian words of those links, 4.3
 Russian words on average; 334 of the 391 have a score of at least 0.6, and nearly all below that are "medium".
 Read by eye, the pairs are clause-level matches that follow the translation well, also where English reorders.
+
+## Level 3 results (chapter 1, `s001`, 2026-11-30)
+
+275 phrase links were looked into (1335 Russian words); 21 calls, none failed; 30,189 input and 25,464 output
+tokens (measured, `API usage`). 710 matches proposed, 629 kept (54 repaired), 81 dropped. Confidence: 532 high,
+84 medium, 13 low; 531 pass the default threshold 0.6, 598 pass 0.5. The words cover 47 % of the Russian words
+of those phrases (content words only, by design). Read by eye the high ones are right (also `потребовал` = `called
+for`, `бумаги` = `paper` across the word order); medium and low are about half wrong. Extrapolated to the book:
+about 320 calls, 410k input and 345k output tokens, about 65 minutes.
 
 ## Build
 

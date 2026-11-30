@@ -70,26 +70,26 @@ final class PhraseResolver {
         if (raw == null || raw.confidence() == null || !GroupValidator.CONFIDENCES.contains(raw.confidence())) {
             return null;
         }
-        Located ru = locate(unit.ru(), raw.ru(), raw.ruText());
-        Located en = locate(unit.en(), raw.en(), raw.enText());
+        SpanLocator.Located ru = SpanLocator.locate(unit.ru(), raw.ru(), raw.ruText());
+        SpanLocator.Located en = SpanLocator.locate(unit.en(), raw.en(), raw.enText());
         if (ru == null || en == null) {
             return null;
         }
-        int ruCount = ru.last - ru.first + 1;
-        int enCount = en.last - en.first + 1;
+        int ruCount = ru.count();
+        int enCount = en.count();
         if (ruCount < 2 && enCount < 2) {
             return null;
         }
         if (ruCount == unit.ru().size() && enCount == unit.en().size()) {
             return null; // the whole passage: that is the sentence link already
         }
-        if (!sameParagraph(unit.ru(), ru) || !sameParagraph(unit.en(), en)
-                || overlaps(acceptedRu, ru) || overlaps(acceptedEn, en)) {
+        if (!SpanLocator.sameParagraph(unit.ru(), ru) || !SpanLocator.sameParagraph(unit.en(), en)
+                || SpanLocator.overlaps(acceptedRu, ru) || SpanLocator.overlaps(acceptedEn, en)) {
             return null;
         }
-        acceptedRu.add(new int[] {ru.first, ru.last});
-        acceptedEn.add(new int[] {en.first, en.last});
-        boolean repaired = ru.repaired || en.repaired;
+        acceptedRu.add(new int[] {ru.first(), ru.last()});
+        acceptedEn.add(new int[] {en.first(), en.last()});
+        boolean repaired = ru.repaired() || en.repaired();
         if (repaired) {
             stats.repaired++;
         }
@@ -100,98 +100,7 @@ final class PhraseResolver {
                 Math.round(score * 1000.0) / 1000.0,
                 raw.confidence(),
                 Math.round((double) enCount / ruCount * 1000.0) / 1000.0,
-                List.of(range(unit.ru(), ru)),
-                List.of(range(unit.en(), en)));
-    }
-
-    /** A span of words, 0-based inclusive positions in the unit's word list. */
-    private record Located(int first, int last, boolean repaired) {
-    }
-
-    /**
-     * Finds the span of {@code echo} in {@code words}: at the given 1-based {@code numbers} if the text
-     * matches there, otherwise where the text occurs exactly once; null if neither.
-     */
-    private static Located locate(List<PhraseUnit.Word> words, List<Integer> numbers, String echo) {
-        List<String> wanted = normalizedTokens(echo);
-        if (wanted.isEmpty()) {
-            return null;
-        }
-        if (numbers != null && numbers.size() == 2 && numbers.get(0) != null && numbers.get(1) != null) {
-            int first = numbers.get(0) - 1;
-            int last = numbers.get(1) - 1;
-            if (first >= 0 && last >= first && last < words.size()
-                    && wanted.equals(normalizedTokens(words.subList(first, last + 1)))) {
-                return new Located(first, last, false);
-            }
-        }
-        // Search the echoed text among the words that have letters or digits.
-        List<Integer> positions = new ArrayList<>();
-        List<String> tokens = new ArrayList<>();
-        for (int i = 0; i < words.size(); i++) {
-            String token = normalize(words.get(i).text());
-            if (!token.isEmpty()) {
-                positions.add(i);
-                tokens.add(token);
-            }
-        }
-        int found = -1;
-        for (int start = 0; start + wanted.size() <= tokens.size(); start++) {
-            if (tokens.subList(start, start + wanted.size()).equals(wanted)) {
-                if (found >= 0) {
-                    return null; // ambiguous
-                }
-                found = start;
-            }
-        }
-        return found < 0 ? null : new Located(positions.get(found), positions.get(found + wanted.size() - 1), true);
-    }
-
-    private static boolean sameParagraph(List<PhraseUnit.Word> words, Located span) {
-        return words.get(span.first).paragraphId().equals(words.get(span.last).paragraphId());
-    }
-
-    private static boolean overlaps(List<int[]> accepted, Located span) {
-        for (int[] other : accepted) {
-            if (span.first <= other[1] && other[0] <= span.last) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private static Link.Range range(List<PhraseUnit.Word> words, Located span) {
-        return new Link.Range(words.get(span.first).paragraphId(), words.get(span.first).index(), words.get(span.last).index());
-    }
-
-    /** Lower-case letters and digits of a word, nothing else ("Отец," gives "отец"; a lone dash gives ""). */
-    static String normalize(String word) {
-        StringBuilder sb = new StringBuilder();
-        word.codePoints().filter(Character::isLetterOrDigit).forEach(c -> sb.appendCodePoint(Character.toLowerCase(c)));
-        return sb.toString();
-    }
-
-    private static List<String> normalizedTokens(List<PhraseUnit.Word> words) {
-        List<String> tokens = new ArrayList<>();
-        for (PhraseUnit.Word w : words) {
-            String token = normalize(w.text());
-            if (!token.isEmpty()) {
-                tokens.add(token);
-            }
-        }
-        return tokens;
-    }
-
-    private static List<String> normalizedTokens(String text) {
-        List<String> tokens = new ArrayList<>();
-        if (text != null) {
-            for (String word : SentenceSplitter.words(text)) {
-                String token = normalize(word);
-                if (!token.isEmpty()) {
-                    tokens.add(token);
-                }
-            }
-        }
-        return tokens;
+                List.of(SpanLocator.range(unit.ru(), ru)),
+                List.of(SpanLocator.range(unit.en(), en)));
     }
 }

@@ -10,6 +10,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.concurrent.atomic.AtomicLong;
 
 /** {@link LlmClient} backed by the Anthropic Messages API. Retries with backoff on HTTP 429. */
 final class AnthropicClient implements LlmClient {
@@ -21,6 +22,10 @@ final class AnthropicClient implements LlmClient {
     private static final HttpClient HTTP_CLIENT = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(30))
             .build();
+
+    private static final AtomicLong CALLS = new AtomicLong();
+    private static final AtomicLong INPUT_TOKENS = new AtomicLong();
+    private static final AtomicLong OUTPUT_TOKENS = new AtomicLong();
 
     private final String apiKey;
 
@@ -54,7 +59,27 @@ final class AnthropicClient implements LlmClient {
         if (response.statusCode() != 200) {
             throw new IllegalStateException("Anthropic API returned status " + response.statusCode() + ": " + response.body());
         }
+        recordUsage(response.body());
         return extractText(response.body());
+    }
+
+    /** Adds the token counts of a Messages API response body to the totals of this run. */
+    static void recordUsage(String responseBody) throws IOException {
+        CALLS.incrementAndGet();
+        JsonNode usage = Json.MAPPER.readTree(responseBody).get("usage");
+        if (usage != null) {
+            INPUT_TOKENS.addAndGet(usage.path("input_tokens").asLong());
+            OUTPUT_TOKENS.addAndGet(usage.path("output_tokens").asLong());
+        }
+    }
+
+    /** What this run has used so far, or null if it made no call. */
+    static String usageSummary() {
+        if (CALLS.get() == 0) {
+            return null;
+        }
+        return String.format("API usage: %d calls, %,d input tokens, %,d output tokens", CALLS.get(),
+                INPUT_TOKENS.get(), OUTPUT_TOKENS.get());
     }
 
     /** Returns {@code content[0].text} of a Messages API response body. */

@@ -2,13 +2,13 @@ package org.stupormundi.link;
 
 import java.util.List;
 
-/** A short summary of a phrase-level run. */
+/** A short summary of a phrase-level or word-level run. */
 final class PhraseReport {
 
     private PhraseReport() {
     }
 
-    static String format(List<PhraseLinker.Result> results) {
+    static String format(List<LevelLinker.Result> results, String parentLevel, String level) {
         PhraseResolver.Stats stats = new PhraseResolver.Stats();
         int units = 0;
         int unitRuWords = 0;
@@ -17,7 +17,7 @@ final class PhraseReport {
         int ruCovered = 0;
         int enCovered = 0;
         int phrases = 0;
-        for (PhraseLinker.Result r : results) {
+        for (LevelLinker.Result r : results) {
             stats.add(r.stats());
             units += r.units();
             unitRuWords += r.unitRuWords();
@@ -30,13 +30,14 @@ final class PhraseReport {
             }
         }
         StringBuilder sb = new StringBuilder();
-        sb.append(String.format("Chunks: %d; sentence links looked into: %d (%d Russian words); batches: %d (%d failed)%n",
-                results.size(), units, unitRuWords, batches, failedBatches));
-        sb.append(String.format("Phrase pairs: %d proposed, %d kept (%d of them repaired from the echoed text), %d dropped%n",
-                stats.proposed, stats.kept, stats.repaired, stats.dropped));
-        sb.append(String.format("Phrases cover %.1f%% of the Russian words of those sentence links (average %.1f Russian words per phrase)%n",
-                unitRuWords == 0 ? 0 : 100.0 * ruCovered / unitRuWords, phrases == 0 ? 0 : (double) ruCovered / phrases));
-        sb.append(String.format("English words covered by phrases: %d%n", enCovered));
+        sb.append(String.format("Chunks: %d; %s links looked into: %d (%d Russian words); batches: %d (%d failed)%n",
+                results.size(), parentLevel, units, unitRuWords, batches, failedBatches));
+        sb.append(String.format("%s links: %d proposed, %d kept (%d of them repaired from the echoed text), %d dropped%n",
+                level, stats.proposed, stats.kept, stats.repaired, stats.dropped));
+        sb.append(String.format("%s links cover %.1f%% of the Russian words of those %s links (average %.1f Russian words each)%n",
+                level, unitRuWords == 0 ? 0 : 100.0 * ruCovered / unitRuWords, parentLevel,
+                phrases == 0 ? 0 : (double) ruCovered / phrases));
+        sb.append(String.format("English words covered: %d%n", enCovered));
         return sb.toString();
     }
 }
