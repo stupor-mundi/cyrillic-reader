@@ -9,6 +9,12 @@ Each entry: what changed, which files, what is still open. Read `PROJECT.md` fir
 - `[laptop]` English links, levels 1 and 2 are done for the whole book: judge them by ear and eye in the reader
   (`?conf=` to try thresholds). Later: a verification signal for the score and maybe level 3 (words). Chunk
   `c000031` has no links (see the 2026-11-30 entries).
+  Before any model run for level 3: top up the API credits first (the first phrase run died on empty credits;
+  a full phrase run is about 390k input and 280k output tokens, and an all-words level would cost about the
+  same). Cheaper first step: a deterministic pass (names, digits, transliteration similarity) inside the
+  existing phrase pairs, tried on chapter 1 only; or a smaller model for word matching inside phrases.
+  Phrase size is set by the prompt ("about 2 to 10 words", median 4 Russian words); change it in
+  `PhrasePromptBuilder.java` for longer phrases.
 - `[laptop]` Listen-check the new `wordStarts` (sample about 15 words per chapter); the automated check
   agrees with the aligner by construction, so it is not independent proof.
 - `[idle]` Small safe fixes (see "Open small tasks").
