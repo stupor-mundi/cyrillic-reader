@@ -50,8 +50,8 @@ The only book so far is Pushkin, *The Captain's Daughter* (bookId `pushkin_kd`,
    links between the Russian and English text of each chunk, made by an LLM (same API and key as `chunk`) that
    groups numbered sentences, strictly validated. Level 2 (`--phrases`, 2026-11-30): phrase links inside the
    sentence links, from word spans the model returns with an echo of the text that the tool checks. Level 1 is
-   done for the whole book; level 2 too (5,127 phrase links). Level 3 (`--words`, words inside phrases) so far
-   only for chapter 1.
+   done for the whole book; level 2 too (5,127 phrase links). Level 3 (`--words`, words inside phrases) too
+   (8,641 word links).
 7. **web**: loads all the JSON and plays the audio.
 
 ## Data formats

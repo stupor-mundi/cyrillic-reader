@@ -143,8 +143,15 @@ Read by eye, the pairs are clause-level matches that follow the translation well
 tokens (measured, `API usage`). 710 matches proposed, 629 kept (54 repaired), 81 dropped. Confidence: 532 high,
 84 medium, 13 low; 531 pass the default threshold 0.6, 598 pass 0.5. The words cover 47 % of the Russian words
 of those phrases (content words only, by design). Read by eye the high ones are right (also `потребовал` = `called
-for`, `бумаги` = `paper` across the word order); medium and low are about half wrong. Extrapolated to the book:
-about 320 calls, 410k input and 345k output tokens, about 65 minutes.
+for`, `бумаги` = `paper` across the word order); medium and low are about half wrong.
+
+## Level 3 results (whole book, 2026-11-30)
+
+Chapters 2 to 14 were run after chapter 1: 301 calls, none failed, 401,332 input and 322,581 output tokens
+(measured), about 65 minutes; the estimate from chapter 1 was close. The book now has 8,641 word links: 7,236
+high, 1,175 medium, 230 low; 7,226 pass the default threshold 0.6 and 8,282 pass 0.5. Per chapter 42 to 53 % of
+the Russian words of the phrases were covered, and 7 to 14 % of the proposed matches were dropped. Only chapter 1
+has been read by eye.
 
 ## Build
 

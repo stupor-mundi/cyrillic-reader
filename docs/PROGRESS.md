@@ -6,11 +6,15 @@ Each entry: what changed, which files, what is still open. Read `PROJECT.md` fir
 
 ## Next / blocked on the other machine
 
-- `[laptop]` English links: levels 1 and 2 are done for the whole book, level 3 (words, `--words`) for chapter 1
-  only. Judge the words by eye and ear in the reader (`?conf=` to try thresholds), then decide whether to run
-  `--words` for chapters 2 to 14 (about 320 calls, 410k input and 345k output tokens, about 65 minutes; check the
-  API credits first; `--dry-run` shows the number of calls, a run prints its real token usage at the end). Later:
-  a verification signal for the score. Chunk `c000031` has no links (see the 2026-11-30 entries). Phrase size is
+- `[laptop]` Plan for progress (the author's order): find another book and audiobook, then (1) work out the
+  workflow first: run Whisper on the chosen audio, then clean the text with an LLM using the transcript (see
+  "Next book" in the Todo list); (2) depending on the size of that book, try to cut the LLM cost (see "reduce LLM
+  cost"). Blocked on the author choosing the book and audio.
+- Sort the "Todo (not yet prioritized)" list below into priorities.
+
+- `[laptop]` English links: all three levels are done for the whole book (words: 8,641 links, run 2026-11-30).
+  Judge the words of other chapters by eye and ear in the reader (`?conf=` to try thresholds). A run prints its
+  real token usage at the end; `--dry-run` shows the number of calls. Later: a verification signal for the score. Chunk `c000031` has no links (see the 2026-11-30 entries). Phrase size is
   set by the prompt ("about 2 to 10 words", median 4 Russian words); change it in `PhrasePromptBuilder.java`.
 - `[laptop]` Listen-check the new `wordStarts` (sample about 15 words per chapter); the automated check
   agrees with the aligner by construction, so it is not independent proof.
@@ -20,12 +24,117 @@ Each entry: what changed, which files, what is still open. Read `PROJECT.md` fir
   is after `align` gets its JUnit setup, so all four convert together. A `tools/build-all` script was suggested as a
   lighter alternative.
 
+### Todo (not yet prioritized)
+
+Collected 2026-11-30; add new items here, then sort them (P1/P2/P3) in one pass.
+
+- Read a sample of word links from chapters 2 to 14 in the reader (only chapter 1 has been checked by eye);
+  decide whether the default threshold 0.6 is right for words.
+- A verification signal for link scores (a second, independent check; the model's label barely tells links apart).
+- Chunk `c000031` has no links; look into why and fix.
+- Listen-check `wordStarts` (about 15 words per chapter).
+- Transliteration show/hide toggle for the three-column text.
+- Guard against two quick chapter switches overlapping.
+- Decide on a parent pom (`tools/pom.xml`) or a `tools/build-all` script.
+- `align`: add the JUnit setup, then simulated-ASR-error tests before touching the matcher.
+- Click a word to jump the audio to it (seek by `wordStarts`). Form not decided: in the ticker, in the main
+  three-column display, or both; also whether a click seeks only or also pauses/plays.
+- Keep the English roughly level with the Russian being read: the English column is sometimes far above or below
+  the current Russian line. Idea: pad the columns vertically (spacers) so the linked English sits at about the
+  same height as the current Russian word. Links exist for all levels but not for every word (e.g. chunk
+  `c000031`), so it needs a fallback (nearest link, or paragraph/chunk level). The text can't be
+  compressed, so only padding (adding space) is possible. Which side gets it depends on the case, not one fixed
+  rule: if the English sits above the Russian, pad the English (above the linked text, pushing it down); if the
+  English sits below, pad the Russian and transliteration (above the current text, pushing them down). The
+  Russian and transliteration are padded together, the English on its own.
+
+- Research: could any of our LLM calls be faster or cheaper with a "System 1" decision model? Found
+  (web search, 2026-11-30): Jev, by TypeSafe AI ([docs](https://docs.typesafe.ai/primitives/noul),
+  [overview](https://www.thoughtworks.com/en-us/insights/blog/generative-ai/jev-decision-models-what-need-know-why),
+  [benchmark paper](https://arxiv.org/abs/2609.37647v2)). It does not generate text: given a state and typed
+  questions it returns probabilities in one pass: Noul (yes/no, probability of yes), Choice (one of up to 255
+  options) and Score (a 2 to 10 level rubric). Priced at US$0.042 per million input tokens, output free; up to
+  32k tokens per request. The paper reports good calibration, but weaker results on low-resource languages,
+  noisy labels and rubric judgments, and binary probabilities need a tuned threshold.
+  Fit for us: not for generating links or chunks (it can't return spans), but for checking them. Idea: one Noul
+  per link ("is this English the translation of this Russian?") gives a real verification signal for the scores,
+  mainly for the 1,175 medium and 230 low word links and the lower-scored phrases and sentences. Rough cost
+  guess (not measured): about 16k links at about 100 tokens each is about 1.6M input tokens, roughly US$0.07.
+  To test first: how well it handles Russian/English pairs, by comparing its answers with the chapter 1 links
+  we already read by eye (the high word links are right, medium and low about half wrong). Needs an API key and
+  account with TypeSafe; the data would leave the machine (the book text is public domain, the audio is not sent).
+
+- Research: reduce LLM cost for a much longer book (for example War and Peace). This book has 30,178 Russian and
+  38,662 English words; War and Peace is roughly 15 to 20 times as long (about half a million Russian words, an
+  estimate), so the level 3 run alone would be about 7M input and 6M output tokens, and levels 1 and 2 and
+  `chunk` come on top. Both tools use `claude-sonnet-4-6`. Ideas, none tried:
+  - Output tokens dominate the price and are most of the call: the echoed `ruText`/`enText` is a big part of
+    them. Try a shorter echo (first and last word of each span) and compare how many links survive the check.
+  - Message Batches API (asynchronous, about half price; time does not matter to us) for all `link` and `chunk`
+    calls. Prompt caching only helps if the fixed instructions are long enough to be cached; check.
+  - A cheaper model (a Haiku-class one) for levels 2 and 3, judged on chapter 1 against the links already read by
+    eye; keep the stronger model for `chunk` and level 1.
+  - Do less: raise `WordLinker.MIN_PARENT_SCORE` or `MIN_WORDS`, skip the medium words (they are hidden by default
+    anyway), or run level 3 only for the chapters being read (words are optional for the reader).
+  - Cache raw model answers on disk, keyed by the prompt, so a change to the resolver or the thresholds can be
+    re-applied without calling the API (chapter 1 words were run twice).
+  - Larger batches where the instructions are a large part of the input (check the ratio per call).
+  - A cheap non-LLM first pass for level 1 (length-based sentence alignment, or multilingual embeddings), with the
+    LLM only for the uncertain stretches; Russian morphology makes a statistical word aligner a harder case.
+  - First step for any of these: print the token and call counts per level (already printed per run) and a cost
+    estimate in `--dry-run` so the options can be compared.
+
+- Next book, and what a person who clones the project would do (no example book can be published, copyright).
+  Assume the cloner works with an LLM, but maybe not a local agent like Cursor (not sure), so the workflow must
+  not depend on one tool. Parts to design:
+  - Input cleaning: for the first book the author cleaned the text by hand. For the next book, involve an LLM at
+    file level (find headings, page numbers, footnotes, hyphenation and encoding damage, chapter boundaries;
+    produce a cleaned file and a short report of what was changed) and keep the result checkable by a human.
+  - Audio: an LLM cannot listen. Invent a workflow where the human is the audio helper: for example the tools
+    produce a short list of spots to check (chapter starts, low-confidence alignment stretches, a sample of words)
+    with timestamps, the human listens and answers (ok / earlier / later / wrong text), and the answers go back
+    into the pipeline as a small corrections file. Only worth wrapping once it has worked on a real book.
+  - Order of steps: choose the audio and run Whisper (`transcribe`) first, then let the LLM use the transcript
+    when preparing the text. The transcript is the audio in text form, so the LLM can compare it with the book
+    text: what the reader actually says (chapter headings, epigraphs, omitted or added passages, spelling and
+    numbers as spoken) against the text on the page; where the narrator reads a different edition; what to
+    cut (page numbers, footnotes, editor's notes that are not read). This also lets the LLM find chapter
+    boundaries and the start paragraph (`startParagraph`) of each audio file, which `align` needs as an anchor.
+    Caveat: the transcript has Whisper's own errors, so the book text stays the truth for spelling and the
+    transcript is only evidence for what is read, not what to write. This turns the cleaning step into a
+    comparison of text and transcript, not a read of the text alone, and reduces how much the human has to
+    listen.
+  - Form: unclear. Options: a README/guide (a step-by-step `docs/NEW-BOOK.md`, with prompts a person can paste
+    into any LLM), another tool in `tools/` (for example `clean` or `review`), or both. Decide after trying the
+    workflow on the next book by hand and noting what is repetitive.
+  - Keep in mind: `data/` stays gitignored, no audio or word timestamps committed; the repo should describe the
+    steps and ship no book, and it must still build and run with no data (the `file://` build).
+
 ### Open small tasks (safe for the idle machine)
 
 - Transliteration show/hide toggle (for the three-column text; the ticker has its own on/off checkbox).
 - Chapter switching has no guard against two quick switches overlapping (the slower cue load could win).
 
 ## Log
+
+### 2026-11-30 `[laptop]` (todo list collected)
+
+- Docs only, no code. Added "Todo (not yet prioritized)" below "Next": existing open items plus new ones: click a
+  word to seek, keep the English level with the Russian (pad whichever side is needed), Jev (System 1 decision
+  model) for link verification, LLM cost for a much longer book, and the next-book workflow (LLM-assisted
+  cleaning using the Whisper transcript, human as audio helper). Next step: sort the list into P1/P2/P3.
+
+### 2026-11-30 `[laptop]` (English links, level 3 for the whole book)
+
+- Ran `--words` for chapters 2 to 14 (`s002`..`s014`), one chapter at a time: 301 calls, none of the batches
+  failed; 401,332 input and 322,581 output tokens (measured, summed from `API usage`); about 1 hour 5 minutes.
+  The estimate (about 320 calls, 410k / 345k tokens) was close.
+- `data/pushkin_kd/links.json` now has all three levels for the whole book: 2,359 sentence, 5,127 phrase,
+  8,641 word links (words: 7,236 high, 1,175 medium, 230 low; 7,226 pass the default threshold 0.6, 8,282 pass
+  0.5). Copied to `web/public/data/pushkin_kd/links.json`. Local backup of the full file (gitignored):
+  `data/pushkin_kd/links.words-full.json`.
+- No code changes; web typecheck clean. Not re-checked by eye: chapters 2 to 14 words (only chapter 1 was read).
+- Next: read a sample of words from other chapters in the reader; a score verification signal.
 
 ### 2026-11-30 `[laptop]` (English links, level 3: words)
 
