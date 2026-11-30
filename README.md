@@ -146,15 +146,18 @@ To align all segments in a batch:
 
 ### 6. link
 Java / Maven. Optional. Uses an LLM to link the Russian text of each chunk to the English text that
-says the same thing, at sentence level (phrase and word levels are planned). The web reader uses the
+says the same thing, at sentence level and, with --phrases, at phrase level inside the sentence links (a
+word level is planned). The web reader uses the
 links to light up the English while the Russian is spoken, and nothing where no link is confident.
-Can be run for one segment (its chunks) or for the whole book; `--dry-run` only prints sentence counts.
+Can be run for one segment (its chunks) or for the whole book; `--dry-run` only prints counts.
+Run the sentence level first; `--phrases` reads its output.
 See tools/link/README.md.
 
-  java -jar target/link-0.1.0.jar <dataDir> <bookId> [segmentId] [--dry-run]
+  java -jar target/link-0.1.0.jar <dataDir> <bookId> [segmentId] [--phrases] [--dry-run]
 
 Example:
   java -jar target/link-0.1.0.jar ../../data pushkin_kd s001
+  java -jar target/link-0.1.0.jar ../../data pushkin_kd s001 --phrases
 
 Input:  ru.json, en.json, chunks.json (audio_index.json for a segment)
 Output: links.json
@@ -226,7 +229,8 @@ Model:    claude-sonnet-4-6 (constant in AnthropicClient.java)
   }
 
   ru / en: words from..to (inclusive, 0-based, whitespace-separated) of a paragraph; one range per
-  paragraph the link touches. level: "sentence" (later "phrase", "word"). score (0..1) is a heuristic
+  paragraph the link touches. level: "sentence" or "phrase" (later "word"); a phrase link lies inside a
+  sentence link of the same chunk. score (0..1) is a heuristic
   the reader compares with a threshold; confidence and lengthRatio are informational.
   See tools/link/README.md.
 
@@ -310,7 +314,8 @@ Behavior:
   sideways in step with the audio; the current word is filled with a colour as it is spoken. It can be
   switched off with the "Ticker" checkbox next to the speed selector
 - If links.json exists, the English words linked to the Russian word being spoken get a light blue
-  background (nothing if no link of sufficient score covers it). Switch off with the "English link"
+  background (the sentence) and, inside it, a stronger blue (the phrase, where there is one); nothing if no
+  link of sufficient score covers the word. Switch off with the "English link"
   checkbox; `?conf=0.8` in the URL changes the minimum score (default 0.6)
 
 ---

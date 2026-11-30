@@ -15,7 +15,7 @@ import java.time.Duration;
 final class AnthropicClient implements LlmClient {
 
     private static final String MODEL = "claude-sonnet-4-6";
-    private static final int MAX_TOKENS = 4000;
+    private static final int MAX_TOKENS = 6000;
     private static final String URL = "https://api.anthropic.com/v1/messages";
 
     private static final HttpClient HTTP_CLIENT = HttpClient.newBuilder()
@@ -42,7 +42,7 @@ final class AnthropicClient implements LlmClient {
         String body = Json.MAPPER.writeValueAsString(root);
 
         HttpRequest request = HttpRequest.newBuilder(URI.create(URL))
-                .timeout(Duration.ofMinutes(2))
+                .timeout(Duration.ofMinutes(5))
                 .header("x-api-key", apiKey)
                 .header("anthropic-version", "2023-06-01")
                 .header("content-type", "application/json")

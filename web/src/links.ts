@@ -3,7 +3,7 @@ import type { Link, LinksJson } from "./types";
 /** Links scoring below this are not shown. Override with `?conf=0.8` in the page URL (0 to 1). */
 const DEFAULT_MIN_SCORE = 0.6;
 const STORAGE_KEY = "enLinks";
-const LEVEL_RANK: Record<Link["level"], number> = { sentence: 0, phrase: 1, word: 2 };
+const LEVELS: Link["level"][] = ["sentence", "phrase", "word"];
 
 export function readMinScore(): number {
   const raw = new URLSearchParams(window.location.search).get("conf");
@@ -37,7 +37,11 @@ export interface LinkHighlighter {
 /**
  * Lights up the English text that corresponds to the Russian word being spoken, when a link of
  * sufficient score covers that word; otherwise nothing is lit. English words are the `.ew` spans made
- * by the renderer. If several links cover a word, the finest level wins, then the higher score.
+ * by the renderer.
+ *
+ * Each level is lit on its own, so that a finer level shows inside a coarser one: the whole sentence
+ * lightly (`ew-sentence`) and, while the speaker is inside a phrase, that phrase strongly
+ * (`ew-phrase`). If several links of one level cover a word, the higher score wins.
  */
 export function createLinkHighlighter(opts: {
   container: HTMLElement;
@@ -57,47 +61,64 @@ export function createLinkHighlighter(opts: {
     words[Number(span.dataset.wordIndex)] = span;
   });
 
-  const linkOfRussianWord = new Map<string, (Link | undefined)[]>();
+  interface LevelState {
+    level: Link["level"];
+    className: string;
+    linkOfRussianWord: Map<string, (Link | undefined)[]>;
+    current: Link | null;
+    lit: HTMLElement[];
+  }
+  const states: LevelState[] = LEVELS.map((level) => ({
+    level,
+    className: `ew-${level}`,
+    linkOfRussianWord: new Map(),
+    current: null,
+    lit: [],
+  }));
+  const stateOf = new Map(states.map((state) => [state.level, state]));
+
   for (const link of opts.links.links) {
     if (link.score < minScore) continue;
+    const state = stateOf.get(link.level);
+    if (state === undefined) continue;
     for (const range of link.ru) {
-      let words = linkOfRussianWord.get(range.paragraphId);
-      if (words === undefined) linkOfRussianWord.set(range.paragraphId, (words = []));
+      let words = state.linkOfRussianWord.get(range.paragraphId);
+      if (words === undefined) state.linkOfRussianWord.set(range.paragraphId, (words = []));
       for (let i = range.from; i <= range.to; i++) {
         const other = words[i];
-        if (other === undefined || beats(link, other)) words[i] = link;
+        if (other === undefined || link.score > other.score) words[i] = link;
       }
     }
   }
 
   let lastParagraph: string | null = null;
   let lastWord = -1;
-  let current: Link | null = null;
-  let lit: HTMLElement[] = [];
 
-  function clear(): void {
-    for (const span of lit) span.classList.remove("ew-linked");
-    lit = [];
-    current = null;
+  function clear(state: LevelState): void {
+    for (const span of state.lit) span.classList.remove(state.className);
+    state.lit = [];
+    state.current = null;
   }
 
   function apply(): void {
-    const link =
-      enabled && lastParagraph !== null && lastWord >= 0
-        ? (linkOfRussianWord.get(lastParagraph)?.[lastWord] ?? null)
-        : null;
-    if (link === current) return;
-    clear();
-    current = link;
-    if (link === null) return;
-    for (const range of link.en) {
-      const words = englishWords.get(range.paragraphId);
-      if (words === undefined) continue;
-      for (let i = range.from; i <= range.to; i++) {
-        const span = words[i];
-        if (span === undefined) continue;
-        span.classList.add("ew-linked");
-        lit.push(span);
+    for (const state of states) {
+      const link =
+        enabled && lastParagraph !== null && lastWord >= 0
+          ? (state.linkOfRussianWord.get(lastParagraph)?.[lastWord] ?? null)
+          : null;
+      if (link === state.current) continue;
+      clear(state);
+      state.current = link;
+      if (link === null) continue;
+      for (const range of link.en) {
+        const words = englishWords.get(range.paragraphId);
+        if (words === undefined) continue;
+        for (let i = range.from; i <= range.to; i++) {
+          const span = words[i];
+          if (span === undefined) continue;
+          span.classList.add(state.className);
+          state.lit.push(span);
+        }
       }
     }
   }
@@ -116,9 +137,4 @@ export function createLinkHighlighter(opts: {
       return enabled;
     },
   };
-}
-
-function beats(a: Link, b: Link): boolean {
-  const byLevel = LEVEL_RANK[a.level] - LEVEL_RANK[b.level];
-  return byLevel !== 0 ? byLevel > 0 : a.score > b.score;
 }

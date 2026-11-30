@@ -1,20 +1,23 @@
 # link
 
 Java 21 / Maven tool. Links the Russian text of each chunk to the English text that says the same thing, so
-the web reader can light up the English while the Russian is spoken. This is **level 1 (sentence level)**;
-phrase and word levels are planned (see "Levels" below).
+the web reader can light up the English while the Russian is spoken. **Level 1** links sentences; **level 2**
+(`--phrases`) links phrases inside the sentence links. A word level is planned (see "Levels" below).
 
 ## Usage
 
-    java -jar target/link-0.1.0.jar <dataDir> <bookId> [segmentId] [--dry-run]
+    java -jar target/link-0.1.0.jar <dataDir> <bookId> [segmentId] [--phrases] [--dry-run]
 
 Example (one chapter, which is how it was tried first):
 
-    java -jar target/link-0.1.0.jar ../../data pushkin_kd s001
+    java -jar target/link-0.1.0.jar ../../data pushkin_kd s001            # level 1, sentences
+    java -jar target/link-0.1.0.jar ../../data pushkin_kd s001 --phrases  # level 2, needs level 1 first
 
 - `segmentId` (from `audio_index.json`): only the chunks that contain a paragraph of that segment. Without
   it, all chunks are done.
-- `--dry-run`: only splits into sentences and prints the counts per chunk; no model calls, nothing written.
+- `--phrases`: level 2, see "Level 2: phrases" below. It reads the sentence links already in `links.json`.
+- `--dry-run`: only splits into sentences (with `--phrases`: counts what would be sent) and prints the counts
+  per chunk; no model calls, nothing written.
 
 Requires the `ANTHROPIC_API_KEY` environment variable (not for `--dry-run`). The model (`claude-sonnet-4-6`)
 is a constant in `AnthropicClient.java` (copied from `chunk`; the tools share no code). About one call per
@@ -26,7 +29,9 @@ chunk: a chapter takes about a minute.
     Output: <dataDir>/<bookId>/links.json
 
 Running again for another segment keeps the links of the other chunks and replaces those of the chunks it
-processed (a chunk the model never answered validly keeps its old links). A coverage summary is printed to
+processed (a chunk the model never answered validly keeps its old links). Replacing is per level: a level 1 run
+of a chunk also drops that chunk's phrase links (they hang on the sentence links and would be stale); a level 2
+run keeps the sentence links and replaces only the phrase links. A coverage summary is printed to
 stderr at the end.
 
 ## links.json
@@ -45,7 +50,7 @@ stderr at the end.
   whitespace-separated words, which is the split the web reader uses for its spans (the Russian ones, so
   standalone dashes count). A link has one range per paragraph it touches (a group of sentences may cross
   a paragraph break); ranges are in reading order.
-- `level`: `"sentence"` now; `"phrase"` and `"word"` are reserved for finer links. Where a word is in several
+- `level`: `"sentence"` or `"phrase"`; `"word"` is reserved for finer links. Where a word is in several
   links the reader uses the finest level.
 - `score` (0..1): the number the reader compares with its threshold (default 0.6, `?conf=` in the URL).
   It is a heuristic ranking, **not a probability**: `confidence value * (0.5 + 0.5 * length plausibility)`,
@@ -72,12 +77,29 @@ stderr at the end.
    stricter message, up to 4 attempts; if all fail, the chunk gets no links (the run goes on).
 4. Groups with both sides become links with word ranges and a score.
 
-## Levels (plan)
+## Level 2: phrases
 
-Level 1 (this tool) gives the English *sentence group* for the Russian word being spoken. Level 2 (phrases or
-clauses inside a link) and level 3 (single-word anchors such as names and numbers) would be further link
-`level`s in the same file; the reader already prefers the finest one. In all levels the rule is: when no
-link is confident enough, highlight nothing.
+For each sentence link with at least 8 words on both sides (`PhraseLinker.MIN_WORDS`; shorter ones have nothing
+to gain), the model gets the Russian and English words numbered `1:word 2:word ...` (up to about 220 Russian
+words of such links per call) and returns pairs of a Russian and an English word span, in any order (word order
+differs), disjoint within one sentence link, only where it is sure; the rest is left out.
+
+The model must also echo the words of each span (`ruText`, `enText`). The tool takes the echoed text as the
+truth: if the numbers match it, the pair is kept; if not but the text occurs exactly once in the passage, the
+numbers are repaired (score times 0.85); otherwise the pair is dropped. Pairs are also dropped for a bad
+confidence label, overlap, a span across a paragraph break, the whole passage (that is the sentence link), or
+one word on each side. An unusable answer (not JSON) is asked again, up to 4 attempts; a chunk with a failed
+batch keeps its old phrase links. Score: as for sentences (label and length ratio), see `Scoring.java`.
+
+Classes: `PhraseLinker` (units, batches, retries), `PhrasePromptBuilder`, `PhraseResolver` (checks and
+repair), `PhraseReport`.
+
+## Levels
+
+Level 1 gives the English *sentence group* for the Russian word being spoken, level 2 the *phrase* inside it. A
+level 3 (single-word anchors such as names and numbers) would be another `level` in the same file. The reader
+lights each level on its own (a light sentence, a stronger phrase inside it). In all levels the rule is: when
+no link is confident enough, highlight nothing.
 
 ## First results (chapter 1, `s001`, 2026-11-30)
 
@@ -86,6 +108,13 @@ Words covered by links with score at least 0.5 / 0.7 / 0.85: Russian 97 / 92 / 7
 The model said "high" for 170 of 174 links, so its label barely tells links apart; most low-scoring links were
 still correct when read (a wordier translation lowers the score), so the score is weak at separating good
 from bad. A second, independent check (for example a verification call) is the likely next improvement.
+
+## Level 2 results (chapter 1, `s001`, 2026-11-30)
+
+117 sentence links were long enough (1935 Russian words); 18 calls, none failed. 404 pairs proposed, 391 kept
+(37 repaired from the echoed text, 13 dropped). Phrases cover 88 % of the Russian words of those links, 4.3
+Russian words on average; 334 of the 391 have a score of at least 0.6, and nearly all below that are "medium".
+Read by eye, the pairs are clause-level matches that follow the translation well, also where English reorders.
 
 ## Build
 

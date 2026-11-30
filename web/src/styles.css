@@ -63,8 +63,19 @@
 
 
 /* English text linked to the Russian word being spoken (see links.ts). */
-.ew-linked {
-  background-color: #d6ebff;
+.ew-sentence {
+  background-color: #e3f1ff;
+  border-radius: 2px;
+}
+
+/* A phrase inside the lit sentence. */
+.ew-phrase {
+  background-color: #a9d3ff;
+  border-radius: 2px;
+}
+
+.ew-word {
+  background-color: #6fb4ff;
   border-radius: 2px;
 }
 

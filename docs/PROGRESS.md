@@ -6,9 +6,9 @@ Each entry: what changed, which files, what is still open. Read `PROJECT.md` fir
 
 ## Next / blocked on the other machine
 
-- `[laptop]` English links, level 1: judge `s001` by ear and eye in the reader (`?conf=` to try thresholds), then
-  decide: a verification signal for the score (a second model call or agreement between two answers), run the other
-  13 chapters (about a minute and 17 calls each), then level 2 (phrases inside a sentence group).
+- `[laptop]` English links, levels 1 and 2 are done for the whole book: judge them by ear and eye in the reader
+  (`?conf=` to try thresholds). Later: a verification signal for the score and maybe level 3 (words). Chunk
+  `c000031` has no links (see the 2026-11-30 entries).
 - `[laptop]` Listen-check the new `wordStarts` (sample about 15 words per chapter); the automated check
   agrees with the aligner by construction, so it is not independent proof.
 - `[idle]` Small safe fixes (see "Open small tasks").
@@ -23,6 +23,37 @@ Each entry: what changed, which files, what is still open. Read `PROJECT.md` fir
 - Chapter switching has no guard against two quick switches overlapping (the slower cue load could win).
 
 ## Log
+
+### 2026-11-30 `[laptop]` (English links, level 2: phrases)
+
+- Level 1 was judged good and committed, and run for the whole book. Level 2 added in `tools/link`
+  (`--phrases`): inside each sentence link with at least 8 words on both sides, the model gets both sides with
+  numbered words and returns pairs of word spans (any order, disjoint, only where sure) plus an echo of the span
+  text. `PhraseResolver` treats the echo as the truth: right numbers are kept, wrong numbers are repaired if the
+  text occurs once (score x 0.85), else the pair is dropped. New classes `PhraseLinker`, `PhrasePromptBuilder`,
+  `PhraseResolver`, `PhraseResponse`, `PhraseUnit`, `PhraseReport`; `ResponseParser.parse` is generic;
+  `LinksFile.merge` is now per level (a level 1 re-run of a chunk drops its phrase links, level 2 keeps the
+  sentence links); `AnthropicClient` max tokens 4000 -> 6000 and timeout 2 -> 5 min. 57 tests pass.
+- The first run failed on some answers with invalid JSON (an unescaped `"` in the echoed dialogue text) and then
+  on empty API credits (nothing was written). The prompt now says to leave quotation marks out of the echo; the
+  second run had no failures.
+- Chapter 1 (`s001`): 117 sentence links looked into, 18 calls, 404 pairs proposed, 391 kept (37 repaired), 13
+  dropped; phrases cover 88 % of the Russian words of those links, 4.3 words per phrase on average. 334 of 391
+  score at least 0.6. Read by eye, the pairs are good clause-level matches.
+- Web: `links.ts` now lights each level on its own, `ew-sentence` (light) and `ew-phrase` (stronger), instead of
+  only the finest link (`.ew-linked` is gone). Checked in the browser by seeking the audio (typecheck is clean).
+  `web/public/data/pushkin_kd/links.json` and `data/` hold the new file.
+- Then ran `--phrases` for chapters 2 to 14, one chapter at a time (no failed batches, about 2 to 3 min per 10
+  chunks). Whole book: 2,359 sentence links and 5,127 phrase links. Russian words covered: sentence level 97.9 %
+  (94.7 % at score 0.6 or more), phrase level 73.5 % (66.6 % at 0.6 or more). The phrase level can only reach the
+  83.5 % of words that are in sentence links of at least 8 words on both sides.
+- Checked that the reader does not depend on the link runs (typecheck, `vite build`, and the page opened over
+  `file://` in headless Chrome, plus the browser for runtime behaviour), for three variants of `links.json`:
+  none (no `.ew` spans, no "English link" toggle, Russian highlight and ticker as before, also in dev mode),
+  sentence level only (whole sentences lit, no phrases), and the full file. `links.json` is gitignored with `data/`,
+  so a fresh clone has none. Cost of the full file: 2.4 MB, which adds about 1.5 MB to the bundle (gzip 772 KB
+  without links, 812 KB sentence only, 885 KB full).
+- Not done: a score verification signal, level 3.
 
 ### 2026-11-30 `[laptop]` (English links, level 1: sentence level)
 
@@ -54,6 +85,12 @@ Each entry: what changed, which files, what is still open. Read `PROJECT.md` fir
   word; at one point nothing is lit, as intended), `npm run build` passes and bundles `links.json`. Not checked: opening
   `dist/index.html` over `file://`, and not judged by ear during playback.
 - `links.json` lives in `data/pushkin_kd/` and is copied to `web/public/data/pushkin_kd/` (gitignored, like the rest).
+- Later the same day: ran chapters 2-14 (about 12 minutes). 287 of 288 chunks have links, 2359 links in all. Coverage
+  of Russian words at score >= 0.7 is 83-98 % per chapter (lowest: `s002` 83 %, `s008` 91 %), at >= 0.85 it is 63-82 %.
+  Chunk `c000031` (ru-000070, a tavern dialogue) failed all 4 attempts: its 7 English paragraphs start with sentences
+  that the single Russian paragraph does not contain, and the model would not list them as unmatched at the start.
+  That is probably a `chunk` alignment problem (the English belongs partly to the previous row), not a `link` one;
+  it simply gets no highlighting. Copied `links.json` to `web/public/data/pushkin_kd/`.
 - Open: a verification signal for the score; level 2 and 3; the other 13 chapters; whether a link should linger a
   moment after its Russian words end (now it clears at once).
 

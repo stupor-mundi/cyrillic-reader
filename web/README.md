@@ -89,7 +89,8 @@ selector turns it off, and the choice is kept in `localStorage`, key `ticker`).
 ## English links
 
 If `links.json` exists (made by `tools/link`, see its README for the format), the English text that corresponds
-to the Russian word being spoken is highlighted (`src/links.ts`; light blue, `.ew-linked`).
+to the Russian word being spoken is highlighted (`src/links.ts`). Each level is lit on its own: the sentence light blue (`.ew-sentence`), and inside it the
+phrase stronger blue (`.ew-phrase`); `.ew-word` is reserved for a word level.
 
 - The renderer makes one `<span class="ew">` per English word, with `data-paragraph-id` and `data-word-index`, but
   only in English paragraphs that some link points into (other paragraphs stay plain text). Each span includes the

@@ -11,15 +11,17 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Command line entry point: links the Russian and English text of each chunk at sentence level and
- * writes {@code links.json}.
+ * Command line entry point: links the Russian and English text of each chunk and writes
+ * {@code links.json}: at sentence level, or with {@code --phrases} at phrase level inside the sentence links.
  */
 public class Main {
 
     private static final String USAGE = """
-            Usage: java -jar link.jar <dataDir> <bookId> [segmentId] [--dry-run]
+            Usage: java -jar link.jar <dataDir> <bookId> [segmentId] [--phrases] [--dry-run]
               segmentId  only the chunks of that segment (from audio_index.json); default: all chunks
-              --dry-run  only split into sentences and print the counts; no model calls, nothing written
+              --phrases  phrase level: look inside the sentence links already in links.json
+              --dry-run  only split into sentences (or, with --phrases, count what would be sent);
+                         no model calls, nothing written
             """;
 
     public static void main(String[] args) {
@@ -34,10 +36,13 @@ public class Main {
 
     private static void run(String[] args) throws Exception {
         boolean dryRun = false;
+        boolean phrases = false;
         List<String> positional = new ArrayList<>();
         for (String arg : args) {
             if (arg.equals("--dry-run")) {
                 dryRun = true;
+            } else if (arg.equals("--phrases")) {
+                phrases = true;
             } else {
                 positional.add(arg);
             }
@@ -70,6 +75,11 @@ public class Main {
             chunks = chunksOfSegment(index, segmentId, ruBook, chunksFile);
         }
         System.err.println("Chunks to process: " + chunks.size());
+
+        if (phrases) {
+            runPhrases(baseDir, bookId, chunksFile, chunks, ruById, enById, dryRun);
+            return;
+        }
 
         if (dryRun) {
             ChunkLinker linker = new ChunkLinker(null, ruById, enById);
@@ -108,10 +118,74 @@ public class Main {
         for (Inputs.ChunkEntry c : chunksFile.chunks()) {
             chunkOrder.add(c.id());
         }
-        LinksFile.merge(baseDir.resolve("links.json"), bookId, chunkOrder, processed, newLinks);
+        LinksFile.merge(baseDir.resolve("links.json"), LinkBuilder.LEVEL_SENTENCE, bookId, chunkOrder, processed, newLinks);
         System.err.println();
         System.err.print(CoverageReport.format(results));
         System.err.println("Wrote " + baseDir.resolve("links.json"));
+    }
+
+    /** Phrase level: asks about the sentence links of each chunk and adds the phrase links. */
+    private static void runPhrases(Path baseDir, String bookId, Inputs.ChunksFile chunksFile,
+                                   List<Inputs.ChunkEntry> chunks, Map<String, Inputs.RuParagraph> ruById,
+                                   Map<String, Inputs.EnParagraph> enById, boolean dryRun) throws Exception {
+        Path linksPath = baseDir.resolve("links.json");
+        LinksFile existing = read(linksPath, LinksFile.class);
+        Map<String, List<Link>> sentenceLinks = new HashMap<>();
+        for (Link link : existing.links()) {
+            if (LinkBuilder.LEVEL_SENTENCE.equals(link.level())) {
+                sentenceLinks.computeIfAbsent(link.chunk(), k -> new ArrayList<>()).add(link);
+            }
+        }
+
+        LlmClient llm = null;
+        if (!dryRun) {
+            String apiKey = System.getenv("ANTHROPIC_API_KEY");
+            if (apiKey == null || apiKey.isBlank()) {
+                throw new IllegalStateException("Environment variable ANTHROPIC_API_KEY must be set.");
+            }
+            llm = new AnthropicClient(apiKey);
+        }
+        PhraseLinker linker = new PhraseLinker(llm, ruById, enById);
+
+        List<PhraseLinker.Result> results = new ArrayList<>();
+        List<Link> newLinks = new ArrayList<>();
+        Set<String> processed = new HashSet<>();
+        int n = 0;
+        for (Inputs.ChunkEntry chunk : chunks) {
+            n++;
+            List<Link> links = sentenceLinks.get(chunk.id());
+            if (links == null) {
+                System.err.printf("[%d/%d] %s: no sentence links, skipped%n", n, chunks.size(), chunk.id());
+                continue;
+            }
+            if (dryRun) {
+                List<PhraseUnit> units = linker.units(links);
+                System.out.printf("%s: %d sentence links, %d long enough, %d batches%n", chunk.id(), links.size(),
+                        units.size(), PhraseLinker.batches(units).size());
+                continue;
+            }
+            PhraseLinker.Result result = linker.link(chunk.id(), links);
+            System.err.printf("[%d/%d] %s: %d sentence links looked into -> %d phrases%s%n", n, chunks.size(), chunk.id(),
+                    result.units(), result.links().size(), result.failedBatches() > 0 ? " (SOME BATCHES FAILED)" : "");
+            results.add(result);
+            // A chunk with a failed batch keeps its old phrase links; the others are replaced.
+            if (result.failedBatches() == 0) {
+                newLinks.addAll(result.links());
+                processed.add(chunk.id());
+            }
+        }
+        if (dryRun) {
+            return;
+        }
+
+        List<String> chunkOrder = new ArrayList<>();
+        for (Inputs.ChunkEntry c : chunksFile.chunks()) {
+            chunkOrder.add(c.id());
+        }
+        LinksFile.merge(linksPath, PhraseResolver.LEVEL_PHRASE, bookId, chunkOrder, processed, newLinks);
+        System.err.println();
+        System.err.print(PhraseReport.format(results));
+        System.err.println("Wrote " + linksPath);
     }
 
     /** The chunks that contain at least one paragraph of the segment. */
