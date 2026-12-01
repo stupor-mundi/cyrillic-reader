@@ -21,6 +21,12 @@ final class ChunkSettings {
     /** English paragraphs after the English pointer that are included in the window. */
     static final int EN_LOOKAHEAD = 120;
 
+    /**
+     * In a single-chapter run, English paragraphs after the chapter's computed end that are still offered,
+     * because the computed boundary can be a few paragraphs off.
+     */
+    static final int EN_CHAPTER_END_MARGIN = 20;
+
     private ChunkSettings() {
     }
 }

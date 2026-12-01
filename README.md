@@ -8,6 +8,8 @@ and active word as the audiobook plays.
 
 ## Pipeline Overview
 
+  (optional: EPUB / txt files → [0. epub2json] → ru.src.json, en.src.json — read by textprep when present)
+
   ru.txt + en.txt
        ↓
   [1. textprep]  →  ru.json, en.json
@@ -33,6 +35,17 @@ and active word as the audiobook plays.
 
 The Java tools are built with `mvn package` in their own folder (`tools/<tool>/`); the runnable jar is
 `target/<tool>-0.1.0.jar`, and the examples below are run from that folder.
+
+### 0. epub2json (optional)
+Java / Maven (jsoup). Reads EPUB files (for example from Wikisource) and writes the book as a flat list of
+paragraphs with their markup signals and marked headings (volume, part, chapter), keeping front matter and notes
+as paragraphs and labels each paragraph (body, heading, note, front, back, other). Prints a census and checks that
+chapter numbers are consecutive. `textprep` reads its output (`ru.src.json` / `en.src.json`) and keeps only body and
+heading. See tools/epub2json/README.md.
+
+  java -jar target/epub2json-0.1.0.jar --profile profiles/ru-part-roman.json --out <dataDir>/<bookId>/ru.src.json book.epub
+
+---
 
 ### 1. textprep
 Java / Maven. Splits Russian and English source texts into paragraphs,
@@ -66,10 +79,13 @@ The response is strictly validated; on failure the window is retried with
 stricter instructions (up to 4 attempts). HTTP 429 responses are retried
 with backoff.
 
-  java -jar target/chunk-0.1.0.jar <dataDir> <bookId>
+  java -jar target/chunk-0.1.0.jar <dataDir> <bookId> [--chapter <N|sNNN>] [--dry-run]
 
 Example:
   java -jar target/chunk-0.1.0.jar ../../data pushkin_kd
+
+--chapter chunks only chapter N (entry N of en_chapters.json from chapmap) and merges the
+result into chunks.json; nothing is cut from ru.json / en.json. --dry-run prints the ranges.
 
 Input:  ru.json, en.json
 Output: chunks.json
@@ -80,21 +96,32 @@ Model:    claude-sonnet-4-6 (constant in AnthropicClient.java; window sizes in C
 ---
 
 ### 3. segment
-Java / Maven. Scans ru.json for chapter heading paragraphs (paragraphs
-starting with "Глава", case-insensitive) and pairs them with MP3 files in the
+Java / Maven. Scans ru.json for chapter heading paragraphs (headings of
+level "chapter" when ru.json has heading data, else paragraphs starting with
+"Глава", case-insensitive; see tools/segment/README.md) and pairs them with MP3 files in the
 audio directory, sorted by file name, to generate audio_index.json. Sets
 id (s001, s002, ...), title, audioFile, startParagraph, contentStartParagraph,
 and endParagraph for each segment automatically. Warns if the number of
 chapters differs from the number of MP3 files.
 Run once per book, and re-run if audio files or source text change.
 
-  java -jar target/segment-0.1.0.jar <dataDir> <bookId>
+  java -jar target/segment-0.1.0.jar <dataDir> <bookId> [--level <headingLevel>]
 
 Example:
   java -jar target/segment-0.1.0.jar ../../data pushkin_kd
 
 Input:  ru.json, audio/*.mp3
 Output: audio_index.json
+
+### 3b. chapmap (optional)
+Java / Maven. Finds where each Russian chapter starts in the English text (translators re-cut chapters, so the
+English headings do not match one to one) and writes en_chapters.json with a confidence per chapter. Needs heading
+data in ru.json (made through epub2json). Nothing reads its output yet. See tools/chapmap/README.md.
+
+  java -jar target/chapmap-0.1.0.jar <dataDir> <bookId> [--level <headingLevel>] [--ratio <enPerRu>]
+
+Input:  ru.json, en.json
+Output: en_chapters.json
 
 ---
 

@@ -10,7 +10,9 @@ import java.util.Map;
  * Builds the contents of {@code ru.json} and {@code en.json}.
  *
  * <p>Russian paragraphs have {@code id}, {@code cyr} and {@code lat}; English paragraphs have
- * {@code id} and {@code text}. IDs are {@code <lang>-NNNNNN}, counted from 1.
+ * {@code id} and {@code text}. IDs are {@code <lang>-NNNNNN}, counted from 1. When the paragraphs came from an
+ * {@code epub2json} file, each also has {@code src}: the index of its paragraph in that file, and headings have
+ * {@code heading} ({@code level}, and {@code number} when known).
  */
 final class ParagraphJson {
 
@@ -18,21 +20,39 @@ final class ParagraphJson {
     }
 
     static Map<String, Object> build(Language language, List<String> paragraphs) {
+        return build(language, paragraphs, null);
+    }
+
+    /** As above; {@code sources} (may be null) gives the {@code src} of each paragraph. */
+    static Map<String, Object> build(
+            Language language, List<String> paragraphs, List<SourceJson.SourceRef> sources) {
         Transliterator transliterator =
                 language.transliterates() ? Transliterator.getInstance("Cyrillic-Latin") : null;
 
-        List<Map<String, String>> entries = new ArrayList<>();
+        List<Map<String, Object>> entries = new ArrayList<>();
         for (int i = 0; i < paragraphs.size(); i++) {
             String id = String.format("%s-%06d", language.code(), i + 1);
             String text = paragraphs.get(i);
 
-            Map<String, String> entry = new LinkedHashMap<>();
+            Map<String, Object> entry = new LinkedHashMap<>();
             entry.put("id", id);
             if (transliterator != null) {
                 entry.put("cyr", text);
                 entry.put("lat", transliterator.transliterate(text));
             } else {
                 entry.put("text", text);
+            }
+            if (sources != null) {
+                SourceJson.SourceRef ref = sources.get(i);
+                entry.put("src", ref.src());
+                if (ref.headingLevel() != null) {
+                    Map<String, Object> heading = new LinkedHashMap<>();
+                    heading.put("level", ref.headingLevel());
+                    if (ref.headingNumber() != null) {
+                        heading.put("number", ref.headingNumber());
+                    }
+                    entry.put("heading", heading);
+                }
             }
             entries.add(entry);
         }

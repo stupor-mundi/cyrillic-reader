@@ -9,8 +9,11 @@ import java.nio.file.Paths;
 public class Main {
 
     public static void main(String[] args) {
-        if (args.length != 2) {
-            System.err.println("Usage: java -jar segment.jar <dataDir> <bookId>");
+        String level = null;
+        if (args.length == 4 && args[2].equals("--level")) {
+            level = args[3];
+        } else if (args.length != 2) {
+            System.err.println("Usage: java -jar segment.jar <dataDir> <bookId> [--level <headingLevel>]");
             System.exit(1);
         }
 
@@ -21,7 +24,7 @@ public class Main {
         Path outPath = baseDir.resolve("audio_index.json");
 
         try {
-            AudioIndexGenerator.generate(bookId, ruJsonPath, audioDir, outPath);
+            AudioIndexGenerator.generate(bookId, ruJsonPath, audioDir, outPath, level);
         } catch (NoSuchFileException e) {
             System.err.println("File not found: " + e.getFile());
             System.exit(1);

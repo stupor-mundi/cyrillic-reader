@@ -1,0 +1,6 @@
+{
+  "levels": ["chapter"],
+  "headings": [
+    { "level": "chapter", "pattern": "^Глава\\s+(?<n>[^\\s.]+)\\.?(\\s|$)", "ignoreCase": true }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "levels": ["book", "chapter"],
+  "headings": [
+    { "level": "book", "pattern": "^Book\\s+(?<n>\\w+)\\b", "ignoreCase": true },
+    { "level": "chapter", "pattern": "^CHAPTER\\s+(?<n>[IVXLCDM\\d]+)\\.?(\\s|$)", "joinNext": true }
+  ]
+}

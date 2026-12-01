@@ -3,6 +3,10 @@ export interface RuParagraph {
   readonly id: string;
   readonly cyr: string;
   readonly lat: string;
+  /** Index of the paragraph in the epub2json source file; only present when ru.json was made from one. */
+  readonly src?: number;
+  /** Only on headings made from an epub2json source: level ("part", "chapter", ...) and number if known. */
+  readonly heading?: { readonly level: string; readonly number?: number };
 }
 
 export interface RuJson {
@@ -14,6 +18,10 @@ export interface RuJson {
 export interface EnParagraph {
   readonly id: string;
   readonly text: string;
+  /** Index of the paragraph in the epub2json source file; only present when en.json was made from one. */
+  readonly src?: number;
+  /** Only on headings made from an epub2json source: level ("part", "chapter", ...) and number if known. */
+  readonly heading?: { readonly level: string; readonly number?: number };
 }
 
 export interface EnJson {

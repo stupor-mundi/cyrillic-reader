@@ -17,10 +17,25 @@ Example:
     <dataDir>/<bookId>/ru.txt
     <dataDir>/<bookId>/en.txt
 
+or, for a language that has one (checked per language, and it wins over the `.txt`):
+
+    <dataDir>/<bookId>/ru.src.json
+    <dataDir>/<bookId>/en.src.json
+
+The `.src.json` files are written by `epub2json` (`--out <dataDir>/<bookId>/ru.src.json`). Only paragraphs of kind
+`body` and `heading` are used (a paragraph without a kind counts as body); notes, front matter, back matter and
+"other" stay in the source file but do not go into `ru.json` / `en.json`. The program prints which input it used
+and how many paragraphs it left out per kind. If the file declares a language that does not match, it stops.
+
 ## Output
 
     <dataDir>/<bookId>/ru.json   { "lang": "ru", "paragraphs": [ { "id": "ru-000001", "cyr": "...", "lat": "..." } ] }
     <dataDir>/<bookId>/en.json   { "lang": "en", "paragraphs": [ { "id": "en-000001", "text": "..." } ] }
+
+When made from a `.src.json`, every paragraph also has `"src": N`, the index of its paragraph in that file (a
+long paragraph that is split keeps the same `src` in all its parts). A heading also has
+`"heading": { "level": "chapter", "number": 3 }` (`number` only when the source knows it; `level` is
+`"heading"` for a heading that matched no rule). `segment` reads this. On a split heading only the first part has it.
 
 ## Processing
 

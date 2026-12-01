@@ -11,6 +11,10 @@ data/
 *.vtt
 *.srt
 
+# Scratch folder and downloaded e-books (copyrighted or large; never commit)
+temp/
+*.epub
+
 # Generated book data lives under data/ (matched above, including web/public/data/).
 # Do not ignore *.json globally: web/package.json and web/tsconfig.json must be tracked.
 

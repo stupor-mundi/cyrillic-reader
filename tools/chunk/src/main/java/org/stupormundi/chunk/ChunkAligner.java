@@ -29,25 +29,38 @@ final class ChunkAligner {
 
     /** Returns the chunks for the whole book, numbered c000001, c000002, ... */
     List<Chunk> align(RuBook ruBook, EnBook enBook) throws IOException, InterruptedException {
+        requireParagraphs(ruBook, enBook);
+        return align(ruBook, enBook, ChunkRange.whole(ruBook, enBook));
+    }
+
+    private static void requireParagraphs(RuBook ruBook, EnBook enBook) {
         if (ruBook.paragraphs == null || ruBook.paragraphs.isEmpty()) {
             throw new IllegalStateException("ru.json has no paragraphs.");
         }
         if (enBook.paragraphs == null || enBook.paragraphs.isEmpty()) {
             throw new IllegalStateException("en.json has no paragraphs.");
         }
+    }
+
+    /**
+     * Returns the chunks for the part of the books in {@code range}, numbered from
+     * {@code range.firstChunkNumber()}. The books themselves are not changed.
+     */
+    List<Chunk> align(RuBook ruBook, EnBook enBook, ChunkRange range) throws IOException, InterruptedException {
+        requireParagraphs(ruBook, enBook);
 
         Map<String, Integer> enIndexById = buildEnIndex(enBook.paragraphs);
         Map<String, Integer> ruIndexById = buildRuIndex(ruBook.paragraphs);
 
         List<Chunk> allChunks = new ArrayList<>();
 
-        int ruPtr = 0;
-        int enPtr = 0;
+        int ruPtr = range.ruFrom();
+        int enPtr = range.enFrom();
         int windowIndex = 1;
-        int nextChunkNumeric = 1;
+        int nextChunkNumeric = range.firstChunkNumber();
 
-        while (ruPtr < ruBook.paragraphs.size()) {
-            int remainingRu = ruBook.paragraphs.size() - ruPtr;
+        while (ruPtr <= range.ruTo()) {
+            int remainingRu = range.ruTo() + 1 - ruPtr;
             int ruCandidatesCount = Math.min(ChunkSettings.RU_CONSUME_MAX, remainingRu);
             List<RuParagraph> ruCandidates = ruBook.paragraphs.subList(ruPtr, ruPtr + ruCandidatesCount);
 
@@ -55,8 +68,10 @@ final class ChunkAligner {
             List<RuParagraph> ruContext = ruBook.paragraphs.subList(ruContextStart, ruPtr);
 
             int enWindowStart = Math.max(0, enPtr - ChunkSettings.EN_START_OVERLAP);
-            int enWindowEnd = Math.min(enBook.paragraphs.size(), enPtr + ChunkSettings.EN_LOOKAHEAD);
-            List<EnParagraph> enWindow = enBook.paragraphs.subList(enWindowStart, enWindowEnd);
+            int enWindowEnd = Math.min(range.enLimit(), enPtr + ChunkSettings.EN_LOOKAHEAD);
+            List<EnParagraph> enWindow = new ArrayList<>(enBook.paragraphs.subList(
+                    enWindowStart, Math.max(enWindowStart, enWindowEnd)));
+            enWindow.removeIf(p -> range.enExcluded().contains(p.id));
 
             String startingChunkId = ChunkIds.format(nextChunkNumeric);
             int windowRuStart = ruPtr;

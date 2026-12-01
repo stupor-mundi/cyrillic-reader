@@ -6,6 +6,26 @@ Each entry: what changed, which files, what is still open. Read `PROJECT.md` fir
 
 ## Next / blocked on the other machine
 
+- `[laptop]` Next book (War and Peace, whole text from EPUBs): `epub2json` and the `textprep` bridge exist (2026-12-01
+  entries). Next, in order: (1) (done 2026-12-02) `segment` takes chapters from `heading` data in `ru.json`; (2) (done 2026-12-02, `chapmap`, used by `chunk --chapter`) find the English chapter starts for each Russian chapter; (3) footnotes: decided 2026-12-02 to leave them out for now, revisit at a later refinement
+  stage. They stay in `.src.json` as kind `note`. In the Russian volume they are Tolstoy's own Russian translations
+  of his French passages (394, one list at the end; every marker links to its note by id, which `epub2json`
+  currently drops, so adding the id would give an exact mapping); in Maude's English there are 22, after each
+  chapter, mixed with translator notes. Idea for later: a `notes` list on the Russian paragraph in `ru.json`,
+  shown on tap in the reader. Open: whether the narrator reads the French aloud (matters for `align`).
+  Waiting on *War and Peace* audio, then (4) `align`: the chapter anchor is the heading text ("I."), which will not
+  match how it is spoken, and spoken headings differ between books. Design to build, not tied to one convention:
+  anchor on the first ~30 body words (search the start of the transcript), keep the transcript words before it as
+  `preamble` in the cues for diagnostics, give the heading paragraph a cue only if the preamble plausibly matches
+  it (optional hints from `heading.level` / `number`: "первая", "один", part before chapter, never deciding),
+  per-chapter confidence report that flags outliers; optional explicit chapter-to-MP3 mapping for audio that does
+  not have one file per chapter; outros handled at the end the same way. Look at real spoken headings first.
+  Known case to test against: in the *Captain's Daughter* audio the preamble differs per chapter (chapter 1: author,
+  title, proverb, "Глава первая", chapter title, epigraph; chapter 2: only the chapter title), so no fixed pattern
+  per book works. Epigraphs are kept as body paragraphs by the EPUB route (they were cut by hand from `ru.txt`);
+  spoken ones should get cues, unspoken ones stay unmatched; watch for an epigraph confusing the body anchor.
+  Not done yet: a profile for the Russian *Captain's Daughter* 1978 edition with a `documents` rule for the 1960 one
+  and a labels file for its appendix and notes; label corrections by LLM.
 - `[laptop]` Plan for progress (the author's order): find another book and audiobook, then (1) work out the
   workflow first: run Whisper on the chosen audio, then clean the text with an LLM using the transcript (see
   "Next book" in the Todo list); (2) depending on the size of that book, try to cut the LLM cost (see "reduce LLM
@@ -116,6 +136,99 @@ Collected 2026-11-30; add new items here, then sort them (P1/P2/P3) in one pass.
 - Chapter switching has no guard against two quick switches overlapping (the slower cue load could win).
 
 ## Log
+
+### 2026-12-02 `[laptop]` (chunk: one chapter at a time)
+
+- `tools/chunk` has `--chapter N|sNNN` and `--dry-run`. A chapter run takes the Russian range and the English start
+  from `en_chapters.json` (`ChapterSelection`), hides English paragraphs used by other chapters, numbers its chunks
+  from its first Russian paragraph (no ID collisions, no renumbering of other chapters) and merges into `chunks.json`
+  (`ChunkMerge`, replaces only its own chunks). No source paragraph is cut. Whole-book runs are unchanged
+  (`ChunkAligner` now works on a `ChunkRange`; `ChunkRange.whole` is the old behaviour). Details in `tools/chunk/README.md`.
+- Tests: `ChapterRunTest` (selection, ranged run with a fake model, merge); `mvn package` passes. Not run against
+  real data or the API (this checkout has no `data/`): first try `--chapter 1 --dry-run`, then a real run on one
+  short chapter of *War and Peace* and look at the chunks in the reader.
+- Open: chapters where `chapmap` flags `review` (not found, or a poor fit) need a look before chunking. Text between
+  segment boundaries that belongs to no segment (part headings) is chunked with the chapter before it; check that
+  this looks right in the reader.
+
+### 2026-12-02 `[laptop]` (chapmap: English chapter starts)
+
+- New tool `tools/chapmap` (Java 21, 12 tests): `ru.json` + `en.json` -> `en_chapters.json`, the English paragraph
+  where each Russian chapter starts. Method (details in its README): text length gives a rough place; proper names
+  (first three consonants of a rough transliteration, so "Пьера" = "Pierre") and years around the boundary give
+  the content score; a dynamic program picks one boundary per chapter in order, with a bonus for boundaries right
+  after an English heading and a penalty for chapter lengths that break the length ratio; a paragraph-level step
+  (lengths, dialogue shape) when both texts are paragraphed alike; chapters beyond the end of the English are "not
+  found". Output has score, margin, fit and a `review` flag per chapter.
+- Results (data in `temp/`): *War and Peace* Russian vol. 1 vs Maude Book One: 24 of the 25 Russian Part One
+  chapters start exactly on an English chapter heading, chapter IV starts 18 paragraphs into English chapter IV
+  (a real re-cut; English V, VIII and IX lie inside Russian chapters 4 and 6, as found before); the 40 chapters
+  of Parts Two and Three are "not found" (no English for them yet). *Captain's Daughter* (run through epub2json
+  and textprep into `temp/data/kd2`; `data/` untouched): 14 of 14 on the English headings.
+- Found on the way: paragraph counts can differ a lot between the texts (Captain's Daughter 583 vs 872), so the
+  paragraph step is only used when they are within a factor 1.4. Early version without the heading bonus put two
+  Captain's Daughter chapters far off their headings.
+- Limits (also in the README): the English must start where the Russian does; heading snap and bonus trust that
+  translators keep chapter breaks, so a Russian start 1-3 paragraphs from an English heading is moved onto it
+  (`snappedToHeading` says when); the `review` flag is a heuristic (several chapters that are right are flagged).
+  Nothing reads `en_chapters.json` yet: using it is the next step (e.g. to cut the English per Russian chapter for
+  `chunk`, which works on windows of continuous text).
+
+### 2026-12-02 `[laptop]` (segment reads heading levels)
+
+- `textprep` now copies the heading from `<lang>.src.json` into `ru.json` / `en.json`: `heading: {level, number?}`
+  (only first part of a split heading). Additive; `web/src/types.ts`, `PROJECT.md` and the README updated.
+- `segment`: with `heading` data, chapters are the headings of level `chapter` (`--level` picks another). A chapter
+  ends before the next heading of its level, of an outer level (levels in order of first appearance) or of the
+  unspecific level `heading`. Title includes the enclosing part ("ЧАСТЬ ПЕРВАЯ, I.") because bare numerals repeat.
+  Without `heading` data the old "Глава" prefix rule runs unchanged (the `pushkin_kd` route and its tests).
+- Tried on the War and Peace vol. 1 files in `temp/data/wp`: 65 segments (25 + 21 + 19), titles and ranges right.
+  Tests: 15 in `SegmentBuilderTest`, 2 `MainTest` (segment); 6 in `SourceJsonTest` (textprep), all pass.
+- Not decided: an outer heading ("ЧАСТЬ ВТОРАЯ.") is spoken at the start of the audio of the next chapter but sits
+  outside every segment, so `align` starts matching at the chapter numeral; check on real audio.
+
+### 2026-12-01 `[laptop]` (epub2json: EPUB to paragraph JSON, first version)
+
+- Why: the Wikisource TXT export of the Russian *War and Peace* vol. 1 fails (it is built on demand), while the
+  EPUB downloads work. So the book text can now come from an EPUB, with no hand cutting.
+- New tool `tools/epub2json` (Java 21, jsoup 1.18.3, 28 tests). Reads EPUBs (several joined in order), writes a
+  flat paragraph list with the markup signals (tag, class, role, aria-level, epub:type, centered), heading level
+  and number from a JSON profile (`profiles/`), removed footnote markers counted in `refs`, notes and front
+  matter kept as paragraphs (markup, not cutting). Report with `--inspect`, number checks (gaps, repeats).
+  Format and profile are described in `tools/epub2json/README.md`. Not read by any other tool yet. `.gitignore`
+  now has `temp/` and `*.epub`.
+- Tried on four EPUBs in `temp/` (output in `temp/out/`): Russian *War and Peace* vol. 1 gives 25 + 21 + 19
+  chapters (the Cyrillic `Х.` for 10 and the first chapter `I.`, which is a plain div, are handled);
+  Maude's English Book One gives 28 chapters; Russian *Captain's Daughter* has two editions in one EPUB and the
+  check reports the restart "14 is followed by 1"; the English *Captain's Daughter* matches `en.txt` in all
+  872 paragraphs, the Russian one matches 581 of the 583 of `ru.txt`.
+- Findings that shape the next steps: translators re-cut chapters (Russian Part 1 has 25 chapters, Maude's
+  Book One has 28: Russian ch. 3/4 meet in the middle of English ch. 4, Russian ch. 6 is English ch. 7 to 9),
+  so English cannot be taken chapter by chapter. Decided: the full Russian and English texts are needed up front
+  for the cheap CPU steps (epub2json, textprep, segment, finding where each Russian chapter starts in the
+  English by character names and length ratio); the expensive steps (whisper, align, chunk, link) run chapter
+  by chapter on demand, with the English handled as a continuous stream between the Russian chapter bounds.
+  Front matter and similar parts that the audio lacks should be marked (a label on paragraphs), not cut, later
+  maybe with an LLM and a quick look at the audio config.
+- Added in the same session: plain text input (`.txt` files, same JSON, same profiles; profile option
+  `txtLines`: join or split). `ru.txt` / `en.txt` of `pushkin_kd` through it give 583 / 872 paragraphs with 14
+  chapters, and the existing `ru.json` / `en.json` regroup into them exactly (only `textprep`'s splitting of
+  paragraphs over 1200 characters differs). 34 tests. The existing `textprep` route from txt is untouched.
+  Profile `en-book-chapter.json` now also matches a heading line that already has its title ("CHAPTER 1. TITLE.").
+- Bridge done in the same session (decisions: a mode of `textprep`, not a new tool; `ru.json` / `en.json` keep
+  only body and heading so the contracts stay and chunk, segment, align and the web app need no change; labels
+  come from rules plus an overlay file). `epub2json` now gives every paragraph a `kind` (body, heading, note,
+  front, back, other): labels file, profile `documents` rules, EPUB landmarks, note-like paragraphs, everything
+  before the first named heading is front. `textprep` uses `<lang>.src.json` when it exists (per language) and adds
+  an optional `src` (index in the source file) to `ru.json` / `en.json` paragraphs, also in `web/src/types.ts`.
+  On the War and Peace files: Russian 3,149 paragraphs (3 front, 394 notes, 11 back left out), English 1,179.
+  The txt route is unchanged: `ru.txt` / `en.txt` of `pushkin_kd` run in a scratch folder give a `ru.json` /
+  `en.json` with the same content as the existing ones (only the key order inside a paragraph differs; the existing
+  files come from an older run). 41 tests in `epub2json`, 25 in `textprep`.
+- Still open from this session: `segment` only knows "Глава" headings (`CHAPTER_PREFIX`), so bare Roman numerals need its heading detection
+  to read `heading.level` (`ru.json` has `src` to find it in the source file); the English chapter-start finder.
+  A multi-edition EPUB (Russian *Captain's Daughter*: 1960 commentary plus 1978 text) is handled with a profile
+  `documents` rule.
 
 ### 2026-11-30 `[laptop]` (todo list collected)
 

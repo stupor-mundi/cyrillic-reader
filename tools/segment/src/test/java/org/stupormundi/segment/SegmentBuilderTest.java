@@ -107,4 +107,75 @@ class SegmentBuilderTest {
         list.get(1).cyr = null;
         assertEquals(1, SegmentBuilder.build(list).size());
     }
+
+    private static Paragraph heading(Paragraph p, String level) {
+        p.heading = new Paragraph.Heading();
+        p.heading.level = level;
+        return p;
+    }
+
+    /** Part 1 has chapters I and II, part 2 has chapter I; ru-000001 is a frame heading before everything. */
+    private static List<Paragraph> twoParts() {
+        List<Paragraph> ps = paragraphs(
+                "Рамка", "ЧАСТЬ ПЕРВАЯ.", "I.", "a", "II.", "b", "ЧАСТЬ ВТОРАЯ.", "I.", "c");
+        heading(ps.get(0), "heading");
+        heading(ps.get(1), "part");
+        heading(ps.get(2), "chapter");
+        heading(ps.get(4), "chapter");
+        heading(ps.get(6), "part");
+        heading(ps.get(7), "chapter");
+        return ps;
+    }
+
+    @Test
+    void chaptersComeFromHeadingLevelAndStopAtOuterHeadings() {
+        List<Segment> segments = SegmentBuilder.build(twoParts());
+
+        assertEquals(3, segments.size());
+        assertEquals("ЧАСТЬ ПЕРВАЯ, I.", segments.get(0).title);
+        assertEquals("ru-000003", segments.get(0).startParagraph);
+        assertEquals("ru-000004", segments.get(0).endParagraph);
+        assertEquals("ЧАСТЬ ПЕРВАЯ, II.", segments.get(1).title);
+        // The part 2 heading ends chapter II and belongs to no chapter.
+        assertEquals("ru-000006", segments.get(1).endParagraph);
+        assertEquals("ЧАСТЬ ВТОРАЯ, I.", segments.get(2).title);
+        assertEquals("ru-000009", segments.get(2).endParagraph);
+    }
+
+    @Test
+    void anotherLevelCanBeChosen() {
+        List<Segment> segments = SegmentBuilder.build(twoParts(), "part");
+
+        assertEquals(2, segments.size());
+        assertEquals("ЧАСТЬ ПЕРВАЯ.", segments.get(0).title);
+        assertEquals("ru-000002", segments.get(0).startParagraph);
+        // The second part heading ends the first part.
+        assertEquals("ru-000006", segments.get(0).endParagraph);
+    }
+
+    @Test
+    void anUnspecificHeadingEndsAChapter() {
+        List<Paragraph> ps = paragraphs("I.", "a", "Эпилог", "b");
+        heading(ps.get(0), "chapter");
+        heading(ps.get(2), "heading");
+
+        List<Segment> segments = SegmentBuilder.build(ps);
+
+        assertEquals(1, segments.size());
+        assertEquals("I.", segments.get(0).title);
+        assertEquals("ru-000002", segments.get(0).endParagraph);
+    }
+
+    @Test
+    void anUnknownLevelNamesTheLevelsThatExist() {
+        IllegalStateException e = assertThrows(IllegalStateException.class,
+                () -> SegmentBuilder.build(twoParts(), "volume"));
+        assertEquals(true, e.getMessage().contains("[heading, part, chapter]"));
+    }
+
+    @Test
+    void aLevelNeedsHeadingData() {
+        assertThrows(IllegalStateException.class,
+                () -> SegmentBuilder.build(paragraphs("Глава I", "a"), "chapter"));
+    }
 }

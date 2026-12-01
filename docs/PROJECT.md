@@ -17,9 +17,11 @@ The only book so far is Pushkin, *The Captain's Daughter* (bookId `pushkin_kd`,
 ## Repo layout
 
     web/              TypeScript + Vite, no framework, pure DOM
+    tools/epub2json/  Java 21 + Maven (jsoup): EPUB -> paragraph JSON with headings; optional, not wired in yet
     tools/textprep/   Java 21 + Maven
     tools/chunk/      Java 21 + Maven (calls the Anthropic API)
     tools/segment/    Java 21 + Maven
+    tools/chapmap/    Java 21 + Maven: where each Russian chapter starts in the English; optional, nothing reads its output yet
     tools/transcribe/ Python + WhisperX (own venv)
     tools/align/      Java 21 + Maven
     tools/link/       Java 21 + Maven (calls the Anthropic API)
@@ -35,13 +37,20 @@ The only book so far is Pushkin, *The Captain's Daughter* (bookId `pushkin_kd`,
 ## Pipeline
 
 1. **textprep**: `ru.txt` + `en.txt` -> `ru.json`, `en.json` (stable IDs `ru-000001` /
-   `en-000001`; `lat` = transliteration).
+   `en-000001`; `lat` = transliteration). Since 2026-12-01 a language with a `<lang>.src.json` (written by the
+   optional `epub2json` from EPUB or txt files, with labelled paragraphs) uses that instead: only paragraphs of
+   kind body and heading go into `ru.json` / `en.json`, each with an extra `src` (its index in the source file), and headings also with `heading` (`level`, `number`).
 2. **chunk**: -> `chunks.json`. An LLM (Anthropic API, `claude-sonnet-4-6`,
    needs `ANTHROPIC_API_KEY`) aligns RU and EN paragraphs into display rows. Windows of
    about 60 RU paragraphs, 120 EN lookahead. Strict validation, up to 4 attempts per window,
-   backoff on HTTP 429 (org limit 30k input tokens per minute).
-3. **segment**: -> `audio_index.json`. Chapters are paragraphs starting with "Глава",
-   paired with MP3s in file-name order.
+   backoff on HTTP 429 (org limit 30k input tokens per minute). Since 2026-12-02 it can also run for one chapter
+   (`--chapter N`, ranges from `en_chapters.json`) and merge the result into `chunks.json`; no source text is cut.
+3. **segment**: -> `audio_index.json`. Chapters are the paragraphs with `heading.level` "chapter" (option
+   `--level` for another level; titles get the enclosing part, e.g. "ЧАСТЬ ПЕРВАЯ, I."). A `ru.json` without
+   `heading` data (older books) uses paragraphs starting with "Глава". Paired with MP3s in file-name order.
+   **chapmap** (optional, since 2026-12-02): `ru.json` + `en.json` -> `en_chapters.json`: the English paragraph where
+   each Russian chapter starts (translators re-cut chapters), from text length plus proper names and years, with
+   scores and a `review` flag. Read by `chunk --chapter`.
 4. **transcribe**: `python transcribe.py <mp3> <words/sNNN.json>`. WhisperX, model
    "medium", CPU, int8, language "ru". Slow: run once per chapter and keep the output.
 5. **align**: `words/sNNN.json` + `ru.json` + `audio_index.json` -> `cues/sNNN.json`.
@@ -56,9 +65,12 @@ The only book so far is Pushkin, *The Captain's Daughter* (bookId `pushkin_kd`,
 
 ## Data formats
 
-    ru.json          {lang, paragraphs:[{id, cyr, lat}]}
-    en.json          {lang, paragraphs:[{id, text}]}
+    ru.json          {lang, paragraphs:[{id, cyr, lat, src?, heading?:{level, number?}}]}
+    en.json          {lang, paragraphs:[{id, text, src?, heading?:{level, number?}}]}
+    <lang>.src.json  (optional, from epub2json) {format:"epub2json/1", language, paragraphs:[{text, kind, heading?, ...}]}
     chunks.json      {bookId, chunks:[{id:"c000001", ru:[ids], en:[ids]}]}
+    en_chapters.json {bookId, level, ratio, chapters:[{ruTitle, ruStart, enStart|null, score?, margin?, fit?,
+                      snappedToHeading?, review, enHeading?, paragraphsIntoEnHeading?}]}   (optional, chapmap)
     audio_index.json {bookId, segments:[{id:"s001", title, audioFile, startParagraph,
                       contentStartParagraph, endParagraph}]}
     links.json       {bookId, links:[{chunk, level:"sentence", score, confidence, lengthRatio,

@@ -15,6 +15,12 @@ final class AudioIndexGenerator {
     }
 
     static void generate(String bookId, Path ruJsonPath, Path audioDir, Path outPath) throws IOException {
+        generate(bookId, ruJsonPath, audioDir, outPath, null);
+    }
+
+    /** @param level the heading level that makes a chapter, or null for the default (see {@link SegmentBuilder}) */
+    static void generate(String bookId, Path ruJsonPath, Path audioDir, Path outPath, String level)
+            throws IOException {
         if (!Files.isRegularFile(ruJsonPath) || !Files.isReadable(ruJsonPath)) {
             throw new IllegalStateException("Cannot read ru.json at '" + ruJsonPath + "'");
         }
@@ -27,7 +33,7 @@ final class AudioIndexGenerator {
         mapper.setSerializationInclusion(JsonInclude.Include.NON_NULL);
 
         List<Paragraph> paragraphs = readParagraphs(mapper, ruJsonPath);
-        List<Segment> segments = SegmentBuilder.build(paragraphs);
+        List<Segment> segments = SegmentBuilder.build(paragraphs, level);
         List<Path> audioFiles = AudioFiles.list(audioDir);
 
         if (segments.size() != audioFiles.size()) {

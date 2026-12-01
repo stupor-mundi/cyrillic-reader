@@ -1,0 +1,8 @@
+{
+  "levels": ["volume", "part", "chapter"],
+  "headings": [
+    { "level": "volume", "pattern": "^ТОМ\\s+(?<n>[^\\s.]+)\\.?$", "ignoreCase": true },
+    { "level": "part", "pattern": "^ЧАСТЬ\\s+(?<n>[^\\s.]+)\\.?$", "ignoreCase": true },
+    { "level": "chapter", "roman": true }
+  ]
+}
