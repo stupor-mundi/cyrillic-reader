@@ -47,7 +47,7 @@ The only book so far is Pushkin, *The Captain's Daughter* (bookId `pushkin_kd`,
    (`--chapter N`, ranges from `en_chapters.json`) and merge the result into `chunks.json`; no source text is cut.
 3. **segment**: -> `audio_index.json`. Chapters are the paragraphs with `heading.level` "chapter" (option
    `--level` for another level; titles get the enclosing part, e.g. "ЧАСТЬ ПЕРВАЯ, I."). A `ru.json` without
-   `heading` data (older books) uses paragraphs starting with "Глава". Paired with MP3s in file-name order.
+   `heading` data (older books) uses paragraphs starting with "Глава". Paired with MP3s in file-name order, or in the order set by an optional per-book `audio.json` (`order.pattern`: sort by numbers captured from the names, so downloads keep their original names).
    **chapmap** (optional, since 2026-12-02): `ru.json` + `en.json` -> `en_chapters.json`: the English paragraph where
    each Russian chapter starts (translators re-cut chapters), from text length plus proper names and years, with
    scores and a `review` flag. Read by `chunk --chapter`.

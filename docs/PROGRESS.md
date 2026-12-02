@@ -137,6 +137,29 @@ Collected 2026-11-30; add new items here, then sort them (P1/P2/P3) in one pass.
 
 ## Log
 
+### 2026-12-03 `[laptop]` (segment: audio order from config)
+
+- The 65 MP3s for *War and Peace* Tom 1 (deti-online, version 2, 14.4 h, mono 64 kbit/s) are in `temp/` as downloaded:
+  `deti-online.com_-_tom-1-chast-P-glava-N.mp3`. File-name order would put `glava-10` before `glava-2`, so `segment`
+  now reads an optional `<bookId>/audio.json` with `order.pattern` (numbers captured by the regex are the sort key,
+  group by group) and `unmatched` (`error`/`ignore`). No pattern: file-name order as before, plus a warning when the
+  names are not in numeric order. Files are used as downloaded; nothing is hardcoded for any site.
+  `AudioConfig`, `AudioFiles`; tests in `AudioFilesTest`.
+- Checked on the real files (65 chapters, 65 files, in a scratch copy): s001 = chast-1-glava-1 ... s026 = chast-2-glava-1 ...
+  s065 = chast-3-glava-19. A config for the book is in `temp/data/wp/audio.json` (not committed; `temp/` and `data/` are ignored).
+- Still to do: put the MP3s in `<dataDir>/wp/audio/` (not moved yet), and only Part 1 has English.
+- Accepted as good enough for now. Revisit when more audiobooks are tried: look for naming schemes the
+  numbers-from-a-pattern approach does not cover (roman numerals or words in names, several chapters in one file,
+  one file per part, extra intro/outro tracks) and extend `audio.json` only for cases that actually turn up.
+
+### 2026-12-03 `[laptop]` (note: War and Peace audio source)
+
+- *War and Peace* audio source: "Deti online" offers the audiobook in two versions (version 1 and version 2). The
+  author is downloading **version 2**. Keep this in mind when comparing spoken headings and preambles with other
+  recordings, and note the version if results differ.
+- Scope decided: the Russian Tom 1 EPUB (Parts 1 to 3, 65 chapters) is fine as it is; with Maude's Book 1 only
+  Part 1 (25 chapters) can get English for now. Appending later volumes keeps existing IDs valid.
+
 ### 2026-12-02 `[laptop]` (chunk: one chapter at a time)
 
 - `tools/chunk` has `--chapter N|sNNN` and `--dry-run`. A chapter run takes the Russian range and the English start

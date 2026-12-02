@@ -99,7 +99,8 @@ Model:    claude-sonnet-4-6 (constant in AnthropicClient.java; window sizes in C
 Java / Maven. Scans ru.json for chapter heading paragraphs (headings of
 level "chapter" when ru.json has heading data, else paragraphs starting with
 "Глава", case-insensitive; see tools/segment/README.md) and pairs them with MP3 files in the
-audio directory, sorted by file name, to generate audio_index.json. Sets
+audio directory (sorted by file name, or as set in the optional audio.json, e.g. by the numbers in
+downloaded names), to generate audio_index.json. Sets
 id (s001, s002, ...), title, audioFile, startParagraph, contentStartParagraph,
 and endParagraph for each segment automatically. Warns if the number of
 chapters differs from the number of MP3 files.
@@ -110,7 +111,7 @@ Run once per book, and re-run if audio files or source text change.
 Example:
   java -jar target/segment-0.1.0.jar ../../data pushkin_kd
 
-Input:  ru.json, audio/*.mp3
+Input:  ru.json, audio/*.mp3, optional audio.json (file order)
 Output: audio_index.json
 
 ### 3b. chapmap (optional)

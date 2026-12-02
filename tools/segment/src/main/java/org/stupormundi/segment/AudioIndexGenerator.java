@@ -8,7 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
-/** Reads {@code ru.json} and the audio directory and writes {@code audio_index.json}. */
+/** Reads {@code ru.json}, the audio directory and the optional {@code audio.json} next to {@code ru.json}, and writes {@code audio_index.json}. */
 final class AudioIndexGenerator {
 
     private AudioIndexGenerator() {
@@ -34,7 +34,7 @@ final class AudioIndexGenerator {
 
         List<Paragraph> paragraphs = readParagraphs(mapper, ruJsonPath);
         List<Segment> segments = SegmentBuilder.build(paragraphs, level);
-        List<Path> audioFiles = AudioFiles.list(audioDir);
+        List<Path> audioFiles = AudioFiles.list(audioDir, AudioConfig.readOrNone(ruJsonPath.resolveSibling("audio.json")));
 
         if (segments.size() != audioFiles.size()) {
             System.err.println("Warning: number of chapters (" + segments.size() + ") "
