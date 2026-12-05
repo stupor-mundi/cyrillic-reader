@@ -168,6 +168,20 @@ Collected 2026-11-30; add new items here, then sort them (P1/P2/P3) in one pass.
 
 ## Log
 
+### 2026-12-05 `[laptop]` (web: static build of chosen chapters, `VITE_SEGMENTS`)
+
+- Why: the whole-book build is about 400 MB (the audio), and only some chapters have the expensive links, so a way to
+  make a zip of just those. `VITE_SEGMENTS` (ids or numbers, ranges and lists: `s001-s004`, `1-3,7`; empty = all) is read by
+  the `books` plugin in `vite.config.ts`; `web/build-tools/bookSubset.ts` (pure functions, 6 tests, `npm test`,
+  needs Node 22.18+) cuts the book: the chosen segments, the Russian paragraphs they span, every chunk touching one (whole),
+  its English paragraphs and its links; cues and audio only of the chosen segments. Ids are not renumbered. The plugin
+  now writes the JSON into `dist/data/<id>/` itself and copies only the audio files named by `audio_index.json`.
+- Checked (Linux): `VITE_SEGMENTS=1` gives a 6.6 MB `dist/` (1 segment, 35 chunks, 43 RU / 45 EN paragraphs, 796 links, 1 cue
+  file, 1 MP3); from `file://` in headless Chrome: 35 rows, 1 chapter in the selector. `s002-s004,7` gives exactly those
+  4 cues and MP3s. Unknown, backwards and empty-result specs stop with a message. The full build is unchanged in
+  content (65 MP3s, 25 cue files, 407 MB). `tsc` clean. No zip tool: zip `dist/` with `zip` or `Compress-Archive` (README).
+- The data of `wp` has chunks for chapters 1-25 only (Part 1), so those are the chapters that can be built.
+
 ### 2026-12-05 `[laptop]` (web: grey page, stepped English highlight)
 
 - `styles.css` only: page background 10% grey (`hsl(0,0%,90%)`; top bar and ticker stay white), English column 30% grey

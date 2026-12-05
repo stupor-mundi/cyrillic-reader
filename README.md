@@ -28,6 +28,8 @@ But audiobooks are recordings, and the recordings are copyrighted even when the 
 The finished reader is a web page: the Russian, the transliteration and the English side by side, the audio on
 top, the current word highlighted, and a strip at the bottom that glides along with the voice.
 
+![The reader showing War and Peace, chapter 1: Russian, transliteration and English side by side, the spoken word highlighted, and the ticker at the bottom](docs/screenshot.png)
+
 **Using it yourself.** You can clone this repository and make your own books with it: pick a classic, download
 its texts, get an audiobook you are entitled to use (bought, borrowed, or otherwise legitimately obtained), run
 the tools in the order given below, and open the result in your browser. Everything runs on your own computer; no
@@ -384,6 +386,8 @@ Run with: npm run dev
 
 The production build (`npm run build` with `VITE_BOOK_ID` set) produces a standalone dist/ folder for that one book
 (other books in data/ are left out) that can be opened directly from the filesystem via file:// without a server.
+`VITE_SEGMENTS=1-4` (chapters 1 to 4; ids like `s001`, lists like `1-3,7`) cuts the build down to those chapters, with
+their text, links, cues and audio only, so you can make a zip of a handy size while a book is still in progress.
 See web/README.md for details.
 
 Behavior:

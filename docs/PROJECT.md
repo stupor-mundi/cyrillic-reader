@@ -109,6 +109,8 @@ but never highlights them.
   the same on Windows): in dev a `vite.config.ts` middleware serves `/data/<bookId>/...` from there (range requests
   for audio); in a build the plugin bundles that one book's JSON through the virtual module `virtual:book` that
   `staticData.ts` imports, and copies only its app files (no `words/`) into `dist/data/<bookId>/`.
+  `VITE_SEGMENTS` (e.g. `s001-s004`) cuts a build down to some chapters (`web/build-tools/bookSubset.ts`: the segments,
+  the paragraphs and chunks they touch, the English and links of those chunks, their cues and audio; ids are kept).
   For `file://`, `vite.config.ts` uses `base: './'` and strips `crossorigin` and
   `type="module"`; `dataLoader.ts` reads the bundled JSON from `staticData.ts`.
   The audio path uses `dataBase` (`/data` in dev, `./data` in static).

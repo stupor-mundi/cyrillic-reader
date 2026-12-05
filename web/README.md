@@ -141,6 +141,28 @@ neither bundled nor copied.
    The audio is loaded from `./data/<bookId>/<audioFile>` in the static build (`/data/...` in dev).
    Note: the audio is not redistributable unless you have the rights to it.
 
+### Only some chapters (for a zip of a handy size)
+
+A book of many chapters has hours of audio; the build of the whole of *War and Peace* Tom 1 is about 400 MB. Set
+`VITE_SEGMENTS` to build only the chapters you want, for example the ones `link` has been run on in full:
+
+    VITE_BOOK_ID=wp VITE_SEGMENTS=1 npm run build          # chapter 1 only (6.6 MB)
+    VITE_BOOK_ID=wp VITE_SEGMENTS=s001-s004 npm run build  # chapters 1 to 4
+    VITE_BOOK_ID=wp VITE_SEGMENTS="1-3,7" npm run build    # lists and ranges; ids (`s003`) or plain numbers (`3`)
+
+(PowerShell: `$env:VITE_BOOK_ID="wp"; $env:VITE_SEGMENTS="1-4"; npm run build`.) Unset or empty means the whole book.
+Segments are the entries of `audio_index.json`, in its order. `build-tools/bookSubset.ts` (tests: `npm test`) keeps:
+
+- the chosen segments (so the chapter selector lists only them), their cue files and their audio files only;
+- the Russian paragraphs they span, every chunk that touches one of them (whole, so a chapter heading that sits in
+  the chunk comes along), the English paragraphs of those chunks, and the links of those chunks.
+
+Ids are not renumbered. The build stops if a segment is not in the book or the chosen chapters have no chunks
+(chunks are made per chapter, so a chapter that `chunk` has not run for cannot be built); a chapter without a cue
+file gives a warning (it plays but does not highlight). `dist/` is overwritten by each build, so zip it before the
+next one: `cd dist && zip -r ../wp-ch1-4.zip .` (Linux, macOS, Git Bash) or
+`Compress-Archive -Path dist\* -DestinationPath wp-ch1-4.zip` (PowerShell). The audio is not redistributable.
+
 In dev (`npm run dev`) nothing is bundled: `virtual:book` is empty and the app fetches the JSON over http.
 
 `vite.config.ts` sets `base: './'` and strips `crossorigin` and `type="module"`

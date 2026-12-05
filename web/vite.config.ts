@@ -1,6 +1,7 @@
 import { defineConfig, loadEnv, Plugin } from 'vite'
 import fs from 'node:fs'
 import path from 'node:path'
+import { type BookJson, parseSegmentSpec, subsetBook } from './build-tools/bookSubset'
 
 const fixForFileProtocol: Plugin = {
   name: 'fix-for-file-protocol',
@@ -11,9 +12,6 @@ const fixForFileProtocol: Plugin = {
       .replace(/ type="module"/g, '')
   }
 }
-
-/** What the web app reads from a book folder (links.json is optional). */
-const BOOK_FILES = ['ru.json', 'en.json', 'chunks.json', 'links.json', 'audio_index.json', 'cues', 'audio']
 
 const CONTENT_TYPES: Record<string, string> = {
   '.json': 'application/json',
@@ -35,12 +33,42 @@ function readJson(file: string): unknown {
  *
  * - dev: `/data/<bookId>/...` is served straight from the data folder (with range requests, so audio can seek);
  * - static build: the book named by `VITE_BOOK_ID` is bundled into the JavaScript through the virtual module
- *   `virtual:book` (for `file://`, which cannot fetch), and only that book's app files are copied into
+ *   `virtual:book` (for `file://`, which cannot fetch), and only that book's app files are written into
  *   `dist/data/<bookId>/`, so other books and their audio neither bloat the bundle nor end up in `dist/`.
+ *   `VITE_SEGMENTS` (for example `s001-s004`, `1-4`, `s001,s003`) cuts the book down to those chapters: their
+ *   text, links, cues and audio only, which makes the build small enough to hand out in pieces.
  */
-function books(root: string, dataDir: string, bookId: string, building: boolean): Plugin {
+function books(root: string, dataDir: string, bookId: string, segmentSpec: string, building: boolean): Plugin {
   const bookDir = path.join(dataDir, bookId)
   const virtualId = 'virtual:book'
+  let book: BookJson | null = null // the book of the static build, read once
+  let cues: Record<string, unknown> = {}
+
+  function readBook(): BookJson {
+    if (book) {
+      return book
+    }
+    const whole: BookJson = {
+      ru: readJson(path.join(bookDir, 'ru.json')) as BookJson['ru'],
+      en: readJson(path.join(bookDir, 'en.json')) as BookJson['en'],
+      chunks: readJson(path.join(bookDir, 'chunks.json')) as BookJson['chunks'],
+      audioIndex: readJson(path.join(bookDir, 'audio_index.json')) as BookJson['audioIndex'],
+    }
+    if (fs.existsSync(path.join(bookDir, 'links.json'))) {
+      whole.links = readJson(path.join(bookDir, 'links.json')) as BookJson['links']
+    }
+    const segmentIds = parseSegmentSpec(segmentSpec, whole.audioIndex.segments.map((s) => s.id))
+    book = segmentIds === null ? whole : subsetBook(whole, segmentIds)
+    cues = {}
+    for (const segment of book.audioIndex.segments) {
+      const file = path.join(bookDir, 'cues', segment.id + '.json')
+      if (fs.existsSync(file)) {
+        cues[segment.id] = readJson(file)
+      }
+    }
+    return book
+  }
+
   return {
     name: 'books',
 
@@ -55,24 +83,8 @@ function books(root: string, dataDir: string, bookId: string, building: boolean)
       if (!building) {
         return 'export default {}' // the dev server fetches over http
       }
-      const book: Record<string, unknown> = {
-        ru: readJson(path.join(bookDir, 'ru.json')),
-        en: readJson(path.join(bookDir, 'en.json')),
-        chunks: readJson(path.join(bookDir, 'chunks.json')),
-        audioIndex: readJson(path.join(bookDir, 'audio_index.json')),
-      }
-      if (fs.existsSync(path.join(bookDir, 'links.json'))) {
-        book.links = readJson(path.join(bookDir, 'links.json'))
-      }
-      const cues: Record<string, unknown> = {}
-      const cueDir = path.join(bookDir, 'cues')
-      if (fs.existsSync(cueDir)) {
-        for (const name of fs.readdirSync(cueDir).filter((n) => n.endsWith('.json'))) {
-          cues[name.slice(0, -'.json'.length)] = readJson(path.join(cueDir, name))
-        }
-      }
-      book.cues = cues
-      return 'export default ' + JSON.stringify(book)
+      const { ru, en, chunks, audioIndex, links } = readBook()
+      return 'export default ' + JSON.stringify({ ru, en, chunks, audioIndex, links, cues })
     },
 
     configureServer(server) {
@@ -141,29 +153,64 @@ function books(root: string, dataDir: string, bookId: string, building: boolean)
       if (!fs.existsSync(path.join(bookDir, 'ru.json'))) {
         this.error(`Book not found: ${bookDir} (set VITE_DATA_DIR if the data folder is not ../data).`)
       }
+      try {
+        const { audioIndex, chunks } = readBook()
+        if (audioIndex.segments.length === 0 || chunks.chunks.length === 0) {
+          this.error('Nothing to build: the chosen chapters have no audio segments or no chunks.')
+        }
+        for (const segment of audioIndex.segments) {
+          if (!(segment.id in cues)) {
+            this.warn(`No cues for ${segment.id} (cues/${segment.id}.json): that chapter will not highlight.`)
+          }
+        }
+      } catch (e) {
+        this.error(e instanceof Error ? e.message : String(e))
+      }
     },
 
     closeBundle() {
       if (!building) {
         return
       }
+      const { ru, en, chunks, audioIndex, links } = readBook()
       const outDir = path.join(root, 'dist')
       const publicDir = path.join(root, 'public')
       // Other files of public/ are copied as they are. (Books used to be copied there by hand; they are not any more.)
       if (fs.existsSync(publicDir)) {
         for (const name of fs.readdirSync(publicDir)) {
-          if (name !== 'data') {
+          if (name !== 'data' && name !== '.gitkeep') {
             fs.cpSync(path.join(publicDir, name), path.join(outDir, name), { recursive: true })
           }
         }
       }
       // Only what the app loads (the JSON is also bundled for file://, but served over http it is fetched), not
-      // words/, backups or sources.
+      // words/, backups or sources; with VITE_SEGMENTS only the chosen chapters.
       const bookOut = path.join(outDir, 'data', bookId)
-      for (const name of BOOK_FILES) {
-        if (fs.existsSync(path.join(bookDir, name))) {
-          fs.cpSync(path.join(bookDir, name), path.join(bookOut, name), { recursive: true })
+      const writeJson = (name: string, value: unknown): void => {
+        fs.mkdirSync(path.dirname(path.join(bookOut, name)), { recursive: true })
+        fs.writeFileSync(path.join(bookOut, name), JSON.stringify(value))
+      }
+      writeJson('ru.json', ru)
+      writeJson('en.json', en)
+      writeJson('chunks.json', chunks)
+      writeJson('audio_index.json', audioIndex)
+      if (links) {
+        writeJson('links.json', links)
+      }
+      for (const [segmentId, segmentCues] of Object.entries(cues)) {
+        writeJson(`cues/${segmentId}.json`, segmentCues)
+      }
+      for (const segment of audioIndex.segments) {
+        if (/^https?:\/\//.test(segment.audioFile) || segment.audioFile.startsWith('/')) {
+          continue // not in the book folder
         }
+        const from = path.join(bookDir, segment.audioFile)
+        if (!fs.existsSync(from)) {
+          console.warn(`Audio file missing: ${from}`)
+          continue
+        }
+        fs.mkdirSync(path.dirname(path.join(bookOut, segment.audioFile)), { recursive: true })
+        fs.copyFileSync(from, path.join(bookOut, segment.audioFile))
       }
     },
   }
@@ -174,10 +221,11 @@ export default defineConfig(({ command, mode }) => {
   const env = loadEnv(mode, root, 'VITE_')
   const bookId = env.VITE_BOOK_ID ?? ''
   const dataDir = path.resolve(root, env.VITE_DATA_DIR || '../data')
+  const segmentSpec = env.VITE_SEGMENTS ?? ''
   const building = command === 'build'
   return {
     base: './',
-    plugins: [fixForFileProtocol, books(root, dataDir, bookId, building)],
+    plugins: [fixForFileProtocol, books(root, dataDir, bookId, segmentSpec, building)],
     // Public files are copied by the plugin above, which leaves out the books.
     build: { copyPublicDir: false },
   }
