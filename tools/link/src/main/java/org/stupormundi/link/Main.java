@@ -18,9 +18,11 @@ public class Main {
 
     private static final String USAGE = """
             Usage: java -jar link.jar <dataDir> <bookId> [segmentId] [--phrases | --words] [--dry-run]
+                   java -jar link.jar <dataDir> <bookId> --status
               segmentId  only the chunks of that segment (from audio_index.json); default: all chunks
               --phrases  phrase level: look inside the sentence links already in links.json
               --words    word level: look inside the phrase links already in links.json
+              --status   what is done per segment and level, and what looks wrong; reads only, no model calls
               --dry-run  only split into sentences (or, with --phrases/--words, count what would be sent);
                          no model calls, nothing written
             """;
@@ -48,6 +50,7 @@ public class Main {
         boolean dryRun = false;
         boolean phrases = false;
         boolean words = false;
+        boolean status = false;
         List<String> positional = new ArrayList<>();
         for (String arg : args) {
             if (arg.equals("--dry-run")) {
@@ -56,12 +59,19 @@ public class Main {
                 phrases = true;
             } else if (arg.equals("--words")) {
                 words = true;
+            } else if (arg.equals("--status")) {
+                status = true;
             } else {
                 positional.add(arg);
             }
         }
         if (phrases && words) {
             System.err.println("Error: --phrases and --words are separate runs.");
+            System.err.println(USAGE);
+            System.exit(1);
+        }
+        if (status && (phrases || words || dryRun || positional.size() != 2)) {
+            System.err.println("Error: --status takes only <dataDir> <bookId>.");
             System.err.println(USAGE);
             System.exit(1);
         }
@@ -77,6 +87,11 @@ public class Main {
         Inputs.RuBook ruBook = read(baseDir.resolve("ru.json"), Inputs.RuBook.class);
         Inputs.EnBook enBook = read(baseDir.resolve("en.json"), Inputs.EnBook.class);
         Inputs.ChunksFile chunksFile = read(baseDir.resolve("chunks.json"), Inputs.ChunksFile.class);
+
+        if (status) {
+            printStatus(baseDir, bookId, ruBook, enBook, chunksFile);
+            return;
+        }
 
         Map<String, Inputs.RuParagraph> ruById = new HashMap<>();
         for (Inputs.RuParagraph p : ruBook.paragraphs()) {
@@ -141,6 +156,23 @@ public class Main {
         System.err.println();
         System.err.print(CoverageReport.format(results));
         System.err.println("Wrote " + baseDir.resolve("links.json"));
+    }
+
+    private static void printStatus(Path baseDir, String bookId, Inputs.RuBook ruBook, Inputs.EnBook enBook,
+                                    Inputs.ChunksFile chunksFile) throws Exception {
+        Path indexPath = baseDir.resolve("audio_index.json");
+        Inputs.AudioIndex index = Files.exists(indexPath) ? read(indexPath, Inputs.AudioIndex.class) : null;
+        Set<String> cues = new HashSet<>();
+        Path cueDir = baseDir.resolve("cues");
+        if (Files.isDirectory(cueDir)) {
+            try (var files = Files.list(cueDir)) {
+                files.map(f -> f.getFileName().toString()).filter(n -> n.endsWith(".json"))
+                        .forEach(n -> cues.add(n.substring(0, n.length() - ".json".length())));
+            }
+        }
+        Path linksPath = baseDir.resolve("links.json");
+        LinksFile links = Files.exists(linksPath) ? read(linksPath, LinksFile.class) : null;
+        System.out.print(StatusReport.format(bookId, ruBook, enBook, chunksFile, index, cues, links));
     }
 
     private static String apiKey() {
@@ -214,7 +246,7 @@ public class Main {
     }
 
     /** The chunks that contain at least one paragraph of the segment. */
-    private static List<Inputs.ChunkEntry> chunksOfSegment(Inputs.AudioIndex index, String segmentId,
+    static List<Inputs.ChunkEntry> chunksOfSegment(Inputs.AudioIndex index, String segmentId,
                                                            Inputs.RuBook ruBook, Inputs.ChunksFile chunksFile) {
         Inputs.SegmentEntry segment = index.segments().stream()
                 .filter(s -> segmentId.equals(s.id()))

@@ -163,6 +163,15 @@ Collected 2026-11-30; add new items here, then sort them (P1/P2/P3) in one pass.
 
 ## Log
 
+### 2026-12-05 `[laptop]` (link: `--status`)
+
+- New `link <dataDir> <bookId> --status` (`StatusReport`, `StatusReportTest`; 75 tests pass): per segment and level,
+  chunks with links out of chunks that could have them, plus cue files, plus checks (chunk without links in a segment where
+  the level was run, ids not in `ru.json`/`en.json`, duplicate or out of order paragraphs, gaps in the Russian run). No
+  model calls. `wp` now: sentences 192/640 (chapters 1 to 7 done), phrases 178/178 of those, words 29/175 (chapter 1 only);
+  no problems found. `pushkin_kd`: everything done except two known chunks (`c000031`, `c000279`).
+- Use it before and after each batch of chapters to see what is left; it replaces reading these notes for that.
+
 ### 2026-12-05 `[laptop]` (link: War and Peace chapters 2 to 7, levels 1 and 2)
 
 - Ran level 1 and level 2 for `s002`..`s007` (`data/wp/links.json`, not committed); with chapter 1 that is chapters 1 to 7.
