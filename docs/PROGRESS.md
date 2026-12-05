@@ -163,6 +163,13 @@ Collected 2026-11-30; add new items here, then sort them (P1/P2/P3) in one pass.
 
 ## Log
 
+### 2026-12-05 `[laptop]` (docs catch-up)
+
+- Root `README.md` and `docs/PROJECT.md` were behind: they still said the align anchor is the chapter heading, that
+  nothing reads the chapmap output and that `epub2json` is not wired in, and they lacked `align.json`, `notes` in
+  `ru.json`, phrase/word links, `link --status`, the extra files in the data layout and the second book (`wp`). Updated.
+  The tool READMEs (`align`, `chunk`, `link`, `textprep`, `epub2json`) were already current.
+
 ### 2026-12-05 `[laptop]` (link: `--status`)
 
 - New `link <dataDir> <bookId> --status` (`StatusReport`, `StatusReportTest`; 75 tests pass): per segment and level,
