@@ -6,6 +6,41 @@ and active word as the audiobook plays.
 
 ---
 
+## Introduction
+
+This project is for people who read Russian literature and want to follow the text while listening to it, with an
+English translation next to it.
+
+**What is freely available.** The great Russian classics are in the public domain. Their Russian texts can be found
+as e-books (EPUB) or plain text, free to download. For most of them there are also English translations in the
+public domain. A good audiobook of the same work is usually available as well, read by a professional narrator.
+But audiobooks are recordings, and the recordings are copyrighted even when the book is not.
+
+**How the application follows from that.** The project is built in two halves, which are kept apart on purpose:
+
+- *The text side* uses only freely available material: the Russian text and the English translation. The tools
+  clean them up, match the Russian passages with the English passages that say the same thing (down to sentences,
+  phrases and single words), and add a transliteration in Latin letters.
+- *The audio side* uses an audiobook that you provide. The tools listen to it (speech recognition) and work out
+  when each word is spoken. The result is stored next to the text, so the reader can highlight the word being
+  spoken in step with the voice, and light up the English words that correspond to it.
+
+The finished reader is a web page: the Russian, the transliteration and the English side by side, the audio on
+top, the current word highlighted, and a strip at the bottom that glides along with the voice.
+
+**Using it yourself.** You can clone this repository and make your own books with it: pick a classic, download
+its texts, get an audiobook you are entitled to use (bought, borrowed, or otherwise legitimately obtained), run
+the tools in the order given below, and open the result in your browser. Everything runs on your own computer; no
+server or account is needed (the English matching uses an LLM service, which needs an API key).
+
+**What this repository does not contain.** The audiobooks cannot be redistributed, and the timings and other data
+made from them are derived from the recordings, so none of that is published here. The texts and the generated
+data are not committed either: `data/` is excluded from the repository. That is also why there is **no example
+site** in the repository or online: a working demonstration would have to ship the audio. If you make a book
+with it, keep it for yourself, or share it only if you hold the rights to the audio.
+
+---
+
 ## Pipeline Overview
 
   (optional: EPUB / txt files → [0. epub2json] → ru.src.json, en.src.json — read by textprep when present)
