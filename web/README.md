@@ -116,16 +116,25 @@ Vite serves the app with hot reload; JSON and audio are served from `public/`.
 
 The static build works from `file://` without a server.
 
-1. Make sure `.env.local` sets `VITE_BOOK_ID`.
-2. `public/data/<bookId>/` is a **separate copy** of the book data, not a link to the top-level `data/`.
-   After re-running `align` (or any other tool), copy the new files over, e.g.
-   `cp data/<bookId>/cues/s*.json web/public/data/<bookId>/cues/`. Make sure it contains `ru.json`, `en.json`, `chunks.json`,
-   `audio_index.json` and all `cues/*.json` (and `links.json`, if you have it; it is optional). `src/staticData.ts` bundles them at build time.
-3. Run `npm run build`.
-4. Open `dist/index.html` in a browser. Vite copies `public/` into `dist/`, so
-   the audio ends up in `dist/data/<bookId>/audio/`. The audio is loaded from
-   `./data/<bookId>/<audioFile>` in the static build (`/data/...` in dev).
+A static build holds **exactly one book**: the one named by `VITE_BOOK_ID`. Other books in `public/data/` are
+neither bundled nor copied.
+
+1. Choose the book: `VITE_BOOK_ID=<bookId> npm run build` (the environment wins), or set it in `.env.local`. The
+   build stops with a message if it is not set or `public/data/<bookId>/` does not exist.
+2. `public/data/<bookId>/` is the book's data: a copy of `data/<bookId>/`, or a symlink to it (the build follows
+   symlinks). After re-running a tool, copy the new files over if it is a copy, e.g.
+   `cp data/<bookId>/cues/s*.json web/public/data/<bookId>/cues/`. It needs `ru.json`, `en.json`, `chunks.json`,
+   `audio_index.json`, all `cues/*.json`, the audio, and optionally `links.json`.
+3. Run the build. `vite.config.ts` points the alias `@book` at `public/data/<bookId>`; `src/staticData.ts` bundles
+   the JSON through it (for `file://`, which cannot fetch), so the bundle holds only that book's JSON.
+4. `dist/data/<bookId>/` gets only what the app loads: `ru.json`, `en.json`, `chunks.json`, `links.json`,
+   `audio_index.json`, `cues/` and `audio/` (not `words/`, backups or source files). The other files of `public/`
+   are copied as they are. Open `dist/index.html` in a browser (from `file://`, or serve `dist/` over http).
+   The audio is loaded from `./data/<bookId>/<audioFile>` in the static build (`/data/...` in dev).
    Note: the audio is not redistributable unless you have the rights to it.
+
+In dev (`npm run dev`) nothing is bundled: the alias points at nothing and the app fetches the JSON over http, so
+any number of books can sit in `public/data/`; pick one with `VITE_BOOK_ID=<bookId> npm run dev`.
 
 `vite.config.ts` sets `base: './'` and strips `crossorigin` and `type="module"`
 from the built `index.html`, which `file://` needs.

@@ -103,7 +103,10 @@ but never highlights them.
   paragraphs that links point into. Minimum score 0.6 (`?conf=`), "English link" checkbox to turn it off.
 - `.env.local` holds `VITE_BOOK_ID` (gitignored; `.env.example` is committed). Nothing
   book-specific is hardcoded.
-- Two modes: `npm run dev`, and a static build (`dist/index.html` opened via `file://`).
+- Two modes: `npm run dev`, and a static build (`dist/index.html` opened via `file://`). The static build holds
+  one book, the one in `VITE_BOOK_ID` (since 2026-12-05): `vite.config.ts` sets an alias `@book` to
+  `public/data/<bookId>` that `staticData.ts` globs, and copies only that book's app files (no `words/`) into
+  `dist/data/`. In dev the alias points at nothing (the app fetches), so several books can sit in `public/data/`.
   For `file://`, `vite.config.ts` uses `base: './'` and strips `crossorigin` and
   `type="module"`; `dataLoader.ts` reads bundled JSON from `staticData.ts`
   (`import.meta.glob`). The audio path uses `dataBase` (`/data` in dev, `./data` in static).

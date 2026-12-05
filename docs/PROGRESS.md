@@ -163,6 +163,19 @@ Collected 2026-11-30; add new items here, then sort them (P1/P2/P3) in one pass.
 
 ## Log
 
+### 2026-12-05 `[laptop]` (web: the static build holds one book)
+
+- Problem: `staticData.ts` globbed `public/data/*/...` eagerly, so with two books both went into the bundle (also in
+  dev), and `vite build` copied all of `public/` (all books, all audio) into `dist/`. Now `vite.config.ts` sets the alias
+  `@book` to `public/data/<VITE_BOOK_ID>` (build) or to nothing (dev), `staticData.ts` globs `@book/...`, and a build
+  plugin copies only that book's app files (`ru/en/chunks/links/audio_index.json`, `cues/`, `audio/`; symlinks followed)
+  into `dist/data/<bookId>/`. A build without `VITE_BOOK_ID` or without the folder stops with a message.
+- Checked: `VITE_BOOK_ID=wp npm run build` gives a 5.5 MB bundle with only War and Peace text (409 MB `dist/`, mostly
+  audio); `pushkin_kd` the same for Pushkin (210 MB). Headless Chrome opened the `wp` build from `file://`: 648 rows,
+  all chapters in the selector. Dev server with `pushkin_kd`: loads, no bundled JSON. `tsc` clean.
+- Switch book: `VITE_BOOK_ID=<id> npm run dev` / `npm run build`; no copying needed if `public/data/<id>` is a symlink.
+  `web/README.md`, README and PROJECT.md updated.
+
 ### 2026-12-05 `[laptop]` (docs catch-up)
 
 - Root `README.md` and `docs/PROJECT.md` were behind: they still said the align anchor is the chapter heading, that

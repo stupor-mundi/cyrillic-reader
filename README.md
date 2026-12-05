@@ -341,8 +341,8 @@ sets the book without editing `.env.local`.
 Copy web/.env.example to web/.env.local and set VITE_BOOK_ID to the book ID.
 Run with: npm run dev
 
-The production build (npm run build) produces a standalone dist/ folder
-that can be opened directly from the filesystem via file:// without a server.
+The production build (`VITE_BOOK_ID=<bookId> npm run build`) produces a standalone dist/ folder for that one book
+(other books in web/public/data/ are left out) that can be opened directly from the filesystem via file:// without a server.
 See web/README.md for details.
 
 Behavior:

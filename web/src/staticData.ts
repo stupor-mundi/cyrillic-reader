@@ -1,22 +1,29 @@
-const bookId = import.meta.env.VITE_BOOK_ID as string;
+// The JSON of the one book the static build holds (file:// cannot fetch). `@book` is an alias set in
+// vite.config.ts: in a static build it is public/data/<VITE_BOOK_ID>, in dev it points at nothing, so these
+// globs are then empty and nothing is bundled (the dev server fetches over HTTP instead).
+const allRu = import.meta.glob("@book/ru.json", { eager: true });
+const allEn = import.meta.glob("@book/en.json", { eager: true });
+const allChunks = import.meta.glob("@book/chunks.json", { eager: true });
+const allLinks = import.meta.glob("@book/links.json", { eager: true });
+const allAudioIndex = import.meta.glob("@book/audio_index.json", { eager: true });
+const allCues = import.meta.glob("@book/cues/*.json", { eager: true });
 
-const allRu = import.meta.glob("../public/data/*/ru.json", { eager: true });
-const allEn = import.meta.glob("../public/data/*/en.json", { eager: true });
-const allChunks = import.meta.glob("../public/data/*/chunks.json", { eager: true });
-const allLinks = import.meta.glob("../public/data/*/links.json", { eager: true });
-const allAudioIndex = import.meta.glob("../public/data/*/audio_index.json", { eager: true });
-const allCues = import.meta.glob("../public/data/*/cues/*.json", { eager: true });
+/** The only match of a glob that can match one file, or undefined. */
+function only(matches: Record<string, unknown>): unknown {
+  return Object.values(matches)[0];
+}
 
-export const staticRu = allRu[`../public/data/${bookId}/ru.json`];
-export const staticEn = allEn[`../public/data/${bookId}/en.json`];
-export const staticChunks = allChunks[`../public/data/${bookId}/chunks.json`];
+export const staticRu = only(allRu);
+export const staticEn = only(allEn);
+export const staticChunks = only(allChunks);
 /** links.json is optional: undefined when the book has none. */
-export const staticLinks = allLinks[`../public/data/${bookId}/links.json`];
-export const staticAudioIndex = allAudioIndex[`../public/data/${bookId}/audio_index.json`];
+export const staticLinks = only(allLinks);
+export const staticAudioIndex = only(allAudioIndex);
 
 export function getStaticCues(segmentId: string): unknown {
-  const key = `../public/data/${bookId}/cues/${segmentId}.json`;
-  const mod = allCues[key] as { default: unknown };
+  const suffix = `/cues/${segmentId}.json`;
+  const key = Object.keys(allCues).find((k) => k.endsWith(suffix));
+  const mod = key === undefined ? undefined : (allCues[key] as { default: unknown });
   if (!mod) throw new Error(`No static cues for segment: ${segmentId}`);
   return mod.default;
 }
