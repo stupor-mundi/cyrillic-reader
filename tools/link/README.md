@@ -23,15 +23,17 @@ Example (one chapter, which is how it was tried first):
 - `--dry-run`: only splits into sentences (with `--phrases`: counts what would be sent) and prints the counts
   per chunk; no model calls, nothing written.
 
-- `--status`: reads only (no model calls, nothing written, no API key). Prints one row per segment of
-  `audio_index.json` (a segment without chunks is left out) with whether it has a cue file and, per level, how many
-  chunks have links out of how many could have them (`done/possible`, `-` if none could yet). Sentences need
-  Russian and English text in the chunk; phrases and words need parent links that are long enough, the same rule
-  the runs use. Below the table it lists what looks wrong: chunks without links of a level in a segment where that
-  level has been run (a failed chunk), paragraph ids not in `ru.json`/`en.json`, a paragraph in two chunks,
-  Russian paragraphs in no chunk inside the chunked range, English paragraphs out of reading order. Chunks that
-  have no English text, or no sentence long enough for phrases, are not counted as missing.
-  Classes: `StatusReport` (the output is a pure function of the files; `StatusReportTest`).
+- `--status`: reads only (no model calls, nothing written, no API key). One row per segment of
+  `audio_index.json` (a segment without chunks is left out): whether it has a cue file and, per level, how many
+  chunks have links out of how many could have them, with a word for the state: `done` (all), `part` (some),
+  `todo` (none, can be run now), `waits` (none, the level above has not been run yet), `-` (nothing to do at this
+  level). Sentences need Russian and English text in the chunk; phrases and words need parent links that are long
+  enough, the same rule the runs use. Under the table, "Still to run" names the segments per level: to run, partly
+  done, waiting (neighbours as a range, e.g. `s008-s025`). Last come the checks: chunks without links of a level in
+  a segment where that level has been run (a failed chunk), paragraph ids not in `ru.json`/`en.json`, a paragraph in
+  two chunks, Russian paragraphs in no chunk inside the chunked range, English paragraphs out of reading order.
+  Chunks with no English text, or no sentence long enough for phrases, are not counted as missing.
+  Class: `StatusReport` (a pure function of the files; `StatusReportTest`).
 
 Requires the `ANTHROPIC_API_KEY` environment variable (not for `--dry-run`). The model (`claude-sonnet-4-6`)
 is a constant in `AnthropicClient.java` (copied from `chunk`; the tools share no code). About one call per

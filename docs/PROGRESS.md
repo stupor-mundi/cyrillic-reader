@@ -171,6 +171,9 @@ Collected 2026-11-30; add new items here, then sort them (P1/P2/P3) in one pass.
   model calls. `wp` now: sentences 192/640 (chapters 1 to 7 done), phrases 178/178 of those, words 29/175 (chapter 1 only);
   no problems found. `pushkin_kd`: everything done except two known chunks (`c000031`, `c000279`).
 - Use it before and after each batch of chapters to see what is left; it replaces reading these notes for that.
+- Output made clearer: every cell says `done`, `part`, `todo`, `waits` (level above not run) or `-`, and a "Still to run"
+  section names the segments per level (`wp`: sentences `s008-s025`; phrases wait for them; words `s002-s007`).
+  77 tests pass.
 
 ### 2026-12-05 `[laptop]` (link: War and Peace chapters 2 to 7, levels 1 and 2)
 

@@ -69,6 +69,34 @@ class StatusReportTest {
     }
 
     @Test
+    void sayingWhatIsStillToRunPerLevel() {
+        LinksFile links = new LinksFile("b", List.of(
+                link("c1", "sentence", 0.9), link("c1", "phrase", 0.8),
+                link("c2", "sentence", 0.9)));
+        String text = StatusReport.format("b", ru(4), en(3), chunks(), INDEX, Set.of("s1"), links);
+
+        // s1: sentences done, phrases partly done (c2 missing), words not run although c1's phrase is long enough? no:
+        // the phrase link of c1 is 11 and 14 words long, so words can be run for it.
+        assertTrue(text.contains("sentence  to run: s2"), text);
+        assertTrue(text.contains("phrase    partly done: s1; waits for sentence: s2"), text);
+        assertTrue(text.contains("word      to run: s1; waits for phrase: s2"), text);
+    }
+
+    @Test
+    void aLevelWithNothingLeftSaysNothing() {
+        Inputs.ChunksFile one = new Inputs.ChunksFile(List.of(chunk("c1", List.of("ru-1"), List.of("en-1"))));
+        Inputs.AudioIndex index = new Inputs.AudioIndex(List.of(new Inputs.SegmentEntry("s1", "ru-1", "ru-1")));
+        LinksFile links = new LinksFile("b", List.of(link("c1", "sentence", 0.9), link("c1", "phrase", 0.9),
+                link("c1", "word", 0.9)));
+        String text = StatusReport.format("b", ru(1), en(1), one, index, Set.of("s1"), links);
+
+        assertTrue(text.contains("sentence  nothing"), text);
+        assertTrue(text.contains("phrase    nothing"), text);
+        assertTrue(text.contains("word      nothing"), text);
+        assertTrue(lineStartingWith(text, "s1").contains("1/1 done"), text);
+    }
+
+    @Test
     void warnsAboutChunksWithoutLinksOnlyWhereTheLevelHasBeenRun() {
         LinksFile links = new LinksFile("b", List.of(link("c1", "sentence", 0.9)));
         String text = StatusReport.format("b", ru(4), en(3), chunks(), INDEX, Set.of(), links);

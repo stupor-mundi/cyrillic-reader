@@ -43,9 +43,11 @@ final class StatusReport {
         StringBuilder out = new StringBuilder();
         out.append(String.format("Book %s: %d chunks, %d with Russian and English text%n", bookId,
                 chunksFile.chunks().size(), states.values().stream().filter(ChunkState::linkable).count()));
-        out.append(String.format("%-6s %-5s %6s  %9s  %9s  %9s%n", "seg", "cues", "chunks", "sentence", "phrase", "word"));
+        out.append(String.format("%-6s %-5s %6s  %-11s %-11s %-11s%n", "seg", "cues", "chunks", "sentence", "phrase",
+                "word"));
 
         List<String> warnings = new ArrayList<>();
+        List<Row> rows = new ArrayList<>();
         if (index != null && index.segments() != null) {
             for (Inputs.SegmentEntry segment : index.segments()) {
                 List<ChunkState> inSegment = new ArrayList<>();
@@ -60,13 +62,20 @@ final class StatusReport {
                 if (inSegment.isEmpty()) {
                     continue; // a segment without chunks (not prepared yet) is not part of the status
                 }
-                out.append(row(segment.id(), cueSegments.contains(segment.id()) ? "yes" : "no", inSegment));
+                Row row = row(segment.id(), cueSegments.contains(segment.id()) ? "yes" : "no", inSegment);
+                rows.add(row);
+                out.append(row.text());
                 missing(segment.id(), inSegment, warnings);
             }
         } else {
             missing("book", new ArrayList<>(states.values()), warnings);
         }
-        out.append(row("all", "", new ArrayList<>(states.values())));
+        Row all = row("all", "", new ArrayList<>(states.values()));
+        if (rows.isEmpty()) {
+            rows.add(new Row("book", "", all.chunks(), all.cells()));
+        }
+        out.append(all.text());
+        out.append(todo(rows));
 
         warnings.addAll(checkParagraphs(chunksFile, ruBook, enBook));
         if (warnings.isEmpty()) {
@@ -106,23 +115,111 @@ final class StatusReport {
         return links.stream().anyMatch(l -> level.equals(l.level()));
     }
 
-    private static String row(String name, String cues, List<ChunkState> chunks) {
+    /** Where one level stands for a set of chunks. */
+    enum State {
+        /** Every chunk that could have links of this level has them. */
+        DONE,
+        /** Some have, some have not. */
+        PART,
+        /** None has, and it could be run now. */
+        TODO,
+        /** None could be run yet: the level above has not been run. */
+        WAITS,
+        /** Nothing to do at this level (no chunk has parent links long enough). */
+        NONE
+    }
+
+    record Cell(State state, long done, long possible) {
+        String text() {
+            return switch (state) {
+                case DONE -> done + "/" + possible + " done";
+                case PART -> done + "/" + possible + " part";
+                case TODO -> done + "/" + possible + " todo";
+                case WAITS -> "waits";
+                case NONE -> "-";
+            };
+        }
+    }
+
+    /** One line of the table: cells are sentence, phrase, word. */
+    record Row(String name, String cues, int chunks, List<Cell> cells) {
+        String text() {
+            return String.format("%-6s %-5s %6d  %-11s %-11s %-11s%n", name, cues, chunks, cells.get(0).text(),
+                    cells.get(1).text(), cells.get(2).text());
+        }
+    }
+
+    private static final String[] LEVELS = {"sentence", "phrase", "word"};
+
+    static Row row(String name, String cues, List<ChunkState> chunks) {
         long linkable = chunks.stream().filter(ChunkState::linkable).count();
         long sentence = chunks.stream().filter(ChunkState::sentence).count();
         long phraseEligible = chunks.stream().filter(c -> c.phraseUnits() > 0).count();
         long phrase = chunks.stream().filter(c -> c.phraseUnits() > 0 && c.phrase()).count();
         long wordEligible = chunks.stream().filter(c -> c.wordUnits() > 0).count();
         long word = chunks.stream().filter(c -> c.wordUnits() > 0 && c.word()).count();
-        return String.format("%-6s %-5s %6d  %9s  %9s  %9s%n", name, cues, chunks.size(),
-                cell(sentence, linkable), cell(phrase, phraseEligible), cell(word, wordEligible));
+
+        Cell sentenceCell = cell(sentence, linkable, null);
+        Cell phraseCell = cell(phrase, phraseEligible, sentenceCell);
+        Cell wordCell = cell(word, wordEligible, phraseCell);
+        return new Row(name, cues, chunks.size(), List.of(sentenceCell, phraseCell, wordCell));
     }
 
-    /** "done/possible", or "-" when nothing could be done at this level (yet). */
-    private static String cell(long done, long possible) {
-        if (possible == 0 && done == 0) {
-            return "-";
+    /** @param above the cell of the level above, or null for the first level */
+    private static Cell cell(long done, long possible, Cell above) {
+        if (possible == 0) {
+            boolean waits = above != null && (above.state() == State.TODO || above.state() == State.WAITS);
+            return new Cell(waits ? State.WAITS : State.NONE, 0, 0);
         }
-        return done + "/" + possible;
+        State state = done >= possible ? State.DONE : done == 0 ? State.TODO : State.PART;
+        return new Cell(state, done, possible);
+    }
+
+    /** The "still to run" lines: per level, the segments to run, the partly done ones, and the ones waiting. */
+    static String todo(List<Row> rows) {
+        StringBuilder out = new StringBuilder("\nStill to run:\n");
+        for (int level = 0; level < LEVELS.length; level++) {
+            List<String> parts = new ArrayList<>();
+            addPart(parts, "to run", rows, level, State.TODO);
+            addPart(parts, "partly done", rows, level, State.PART);
+            if (level > 0) {
+                addPart(parts, "waits for " + LEVELS[level - 1], rows, level, State.WAITS);
+            }
+            out.append(String.format("  %-9s %s%n", LEVELS[level], parts.isEmpty() ? "nothing" : String.join("; ", parts)));
+        }
+        return out.toString();
+    }
+
+    private static void addPart(List<String> parts, String label, List<Row> rows, int level, State state) {
+        List<String> names = new ArrayList<>();
+        // Positions let neighbours in the table be written as a range.
+        List<Integer> positions = new ArrayList<>();
+        for (int i = 0; i < rows.size(); i++) {
+            if (rows.get(i).cells().get(level).state() == state) {
+                names.add(rows.get(i).name());
+                positions.add(i);
+            }
+        }
+        if (!names.isEmpty()) {
+            parts.add(label + ": " + ranges(names, positions));
+        }
+    }
+
+    private static String ranges(List<String> names, List<Integer> positions) {
+        List<String> out = new ArrayList<>();
+        int start = 0;
+        for (int i = 1; i <= names.size(); i++) {
+            if (i == names.size() || positions.get(i) != positions.get(i - 1) + 1) {
+                int length = i - start;
+                if (length >= 3) {
+                    out.add(names.get(start) + "-" + names.get(i - 1));
+                } else {
+                    out.addAll(names.subList(start, i));
+                }
+                start = i;
+            }
+        }
+        return String.join(", ", out);
     }
 
     /**
