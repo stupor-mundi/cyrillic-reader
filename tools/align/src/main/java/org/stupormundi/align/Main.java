@@ -57,7 +57,9 @@ public class Main {
         ParagraphIndex paragraphs = InputLoader.loadParagraphs(mapper, ruPath);
         Segment segment = InputLoader.loadSegment(mapper, audioIndexPath, segmentId);
 
-        Aligner.Result aligned = Aligner.align(words, paragraphs, segment);
+        NotesMode notesMode = InputLoader.loadNotesMode(mapper, baseDir.resolve("align.json"));
+
+        Aligner.Result aligned = Aligner.align(words, paragraphs, segment, notesMode);
 
         CuesResult result = new CuesResult();
         result.bookId = bookId;

@@ -35,6 +35,16 @@ public class Paragraph {
     /** Number of note references (footnote markers) that were removed from the text. */
     public Integer refs;
 
+    /**
+     * The footnote markers removed from the text, in order, with their position and the note they point to
+     * (see {@link NoteRef}). Same count as {@link #refs}.
+     */
+    public java.util.List<NoteRef> noteRefs;
+
+    /** Ids found on the block and the inline elements in it: the targets that note markers can point to. */
+    @JsonIgnore
+    public java.util.List<String> anchorIds;
+
     /** Set when the paragraph is a heading. */
     public Heading heading;
 

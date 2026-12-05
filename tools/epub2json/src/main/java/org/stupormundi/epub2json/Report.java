@@ -28,6 +28,13 @@ final class Report {
         out.println("Labels:     " + labelCounts(book));
         long refs = book.paragraphs.stream().filter(p -> p.refs != null).mapToLong(p -> p.refs).sum();
         out.println("Note references removed from the text: " + refs);
+        long linked = book.paragraphs.stream().filter(p -> p.noteRefs != null)
+                .flatMap(p -> p.noteRefs.stream()).filter(r -> r.note != null).count();
+        long toNotes = book.paragraphs.stream().filter(p -> p.noteRefs != null).flatMap(p -> p.noteRefs.stream())
+                .filter(r -> r.note != null && Kinds.NOTE.equals(book.paragraphs.get(r.note).kind)).count();
+        long noteParagraphs = book.paragraphs.stream().filter(p -> Kinds.NOTE.equals(p.kind)).count();
+        out.println("  linked to a paragraph: " + linked + " (to a paragraph labelled note: " + toNotes + "); "
+                + "paragraphs labelled note: " + noteParagraphs);
 
         out.println();
         out.println("Outline:");

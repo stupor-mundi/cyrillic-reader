@@ -142,6 +142,60 @@ class ConverterTest {
     }
 
     @Test
+    void markersAreLinkedToTheirNotesInTheSameDocument() throws IOException {
+        Path book = new EpubFixture().document("a.xhtml",
+                "<p>До<sup><a href=\"#n1\" epub:type=\"noteref\">1</a></sup> после.</p>"
+                        + "<ol><li id=\"n1\" epub:type=\"footnote\"><a href=\"#r1\">↑</a> Перевод.</li></ol>")
+                .write(dir, "n.epub");
+
+        BookSource source = Converter.convert(List.of(book), Profile.empty(), null);
+
+        assertEquals("До после.", source.paragraphs.get(0).text);
+        NoteRef ref = source.paragraphs.get(0).noteRefs.get(0);
+        assertEquals(2, ref.at);
+        assertEquals(1, ref.note);
+        assertTrue(source.paragraphs.get(ref.note).text.endsWith("Перевод."));
+    }
+
+    @Test
+    void markersAreLinkedToNotesInAnotherFileOfTheEpub() throws IOException {
+        Path book = new EpubFixture()
+                .document("text.xhtml", "<p>Слово<sup><a href=\"notes.xhtml#e5\" epub:type=\"noteref\">5</a></sup></p>")
+                .document("notes.xhtml", "<ol><li id=\"e5\">Заметка пять.</li></ol>")
+                .write(dir, "two.epub");
+
+        BookSource source = Converter.convert(List.of(book), Profile.empty(), null);
+
+        NoteRef ref = source.paragraphs.get(0).noteRefs.get(0);
+        assertEquals(1, ref.note);
+        assertEquals("Заметка пять.", source.paragraphs.get(1).text);
+    }
+
+    @Test
+    void sameNoteIdsInTwoVolumesLinkWithinTheirOwnDocument() throws IOException {
+        String body = "<p>Слово<sup><a href=\"#n1\" epub:type=\"noteref\">1</a></sup></p><ol><li id=\"n1\">Заметка %s.</li></ol>";
+        Path one = new EpubFixture().document("a.xhtml", body.formatted("один")).write(dir, "one.epub");
+        Path two = new EpubFixture().document("a.xhtml", body.formatted("два")).write(dir, "two.epub");
+
+        BookSource source = Converter.convert(List.of(one, two), Profile.empty(), null);
+
+        assertEquals("Заметка один.", source.paragraphs.get(source.paragraphs.get(0).noteRefs.get(0).note).text);
+        assertEquals("Заметка два.", source.paragraphs.get(source.paragraphs.get(2).noteRefs.get(0).note).text);
+    }
+
+    @Test
+    void aMarkerWhoseTargetIsMissingStaysUnlinked() throws IOException {
+        Path book = new EpubFixture().document("a.xhtml",
+                "<p>Слово<sup><a href=\"#nowhere\" epub:type=\"noteref\">1</a></sup></p>").write(dir, "m.epub");
+
+        BookSource source = Converter.convert(List.of(book), Profile.empty(), null);
+
+        NoteRef ref = source.paragraphs.get(0).noteRefs.get(0);
+        assertNull(ref.note);
+        assertEquals("#nowhere", ref.to);
+    }
+
+    @Test
     void severalEpubsAreJoinedInOrder() throws IOException {
         Path one = new EpubFixture().document("a.xhtml", "<p>one</p>").write(dir, "one.epub");
         Path two = new EpubFixture().document("a.xhtml", "<p>two</p>").write(dir, "two.epub");

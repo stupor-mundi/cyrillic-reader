@@ -40,6 +40,24 @@ class SourceJsonTest {
     }
 
     @Test
+    void footnotesLinkedInTheSourceBecomeNotesOfTheirParagraph() throws IOException {
+        Path book = Files.createDirectories(dataDir.resolve("book"));
+        Files.writeString(book.resolve("ru.src.json"), "{\"format\":\"epub2json/1\",\"language\":\"ru\",\"paragraphs\":["
+                + "{\"text\":\"Он сказал привет.\",\"kind\":\"body\",\"refs\":1,\"noteRefs\":[{\"at\":3,\"to\":\"#n1\",\"note\":1}]},"
+                + "{\"text\":\"↑ Перевод.\",\"kind\":\"note\"}]}", StandardCharsets.UTF_8);
+        Files.writeString(book.resolve("en.txt"), "He said hello.", StandardCharsets.UTF_8);
+
+        Main.main(new String[] {dataDir.toString(), "book"});
+
+        JsonNode p = MAPPER.readTree(book.resolve("ru.json").toFile()).get("paragraphs").get(0);
+        assertEquals(1, p.get("notes").size());
+        assertEquals(3, p.get("notes").get(0).get("at").asInt());
+        assertEquals("Перевод.", p.get("notes").get(0).get("text").asText());
+        assertEquals(1, p.get("notes").get(0).get("src").asInt());
+        assertFalse(MAPPER.readTree(book.resolve("en.json").toFile()).get("paragraphs").get(0).has("notes"));
+    }
+
+    @Test
     void keepsOnlyBodyAndHeadingAndRecordsSourceIndex() throws IOException {
         Path book = book(source("ru", "front", "Титул", "heading", "Глава I", "body", "Текст", "note", "↑ Заметка",
                 "body", "Ещё текст", "back", "Об издании"), "Chapter I");

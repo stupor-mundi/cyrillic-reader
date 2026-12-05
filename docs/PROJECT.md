@@ -159,7 +159,7 @@ copy the existing files aside before running a tool on a real book.
 - **Audio** (file names `01_glava-1-serzhant-gvardii.mp3` ... `14_glava-14-sud.mp3`) maps by sorted order to
   `s001`-`s014`. No trimming or merging is recorded. The audio speaks extras that are not in the text (author,
   title, a proverb, "Глава первая", the chapter title, the epigraph; chapter 2 starts with "Дорожные
-  размышления"). The aligner skips this by starting at the chapter-heading paragraph (`startParagraph`).
+  размышления"). The aligner skips this by finding where the body text starts (since 2026-12-05; before, by the chapter-heading paragraph).
   An `entryHint` field was proposed and never implemented.
 - **Stray file:** `tools/transcribe/01_glava-1-serzhant-gvardii.json` (untracked, has per-word scores) is raw
   WhisperX CLI output from a manual test on chapter 1. `words/s001.json` has no scores, so it came from
@@ -167,9 +167,10 @@ copy the existing files aside before running a tool on a real book.
 
 ## Matcher and design history (decisions and dead ends)
 
-- **Current `align` method** (`Aligner.java`, `WordTimer.java`): the heading paragraph is found as an anchor with
-  the old fuzzy scan (`FuzzyMatcher.java`: Levenshtein 2, window 300); then the content range is aligned to the
-  transcript in one ordered pass (weighted LCS; exact 2, fuzzy 1; `ё` folded; short words only exact). A paragraph
+- **Current `align` method** (`Aligner.java`, `WordTimer.java`): the start of the body text is found in the
+  transcript (`Aligner.bodyStart`; since 2026-12-05, before that the heading paragraph was found with the fuzzy scan
+  `FuzzyMatcher.java`, now unused), footnotes are matched as spoken text when `align.json` says so, then the content
+  range is aligned to the transcript in one ordered pass (weighted LCS; exact 2, fuzzy 1; `ё` folded; short words only exact). A paragraph
   gets a cue when at least 30% of its words are paired; pairings more than 15 transcript words from the rest of
   the paragraph are dropped. *Replaced on 2026-11-27:* the per-paragraph scan with a 300-word window, 9-mismatch
   cut-off, 2-paragraph lookahead and the 1 s time guard (it ran away on false matches; see PROGRESS.md).

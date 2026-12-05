@@ -8,9 +8,11 @@ import java.util.Set;
 /**
  * Turns the transcript words of one audio segment into one cue per matched paragraph.
  *
- * <p>The segment's anchor paragraph (the chapter heading) is located first, so the spoken preamble
- * before it is skipped. Then all words of the content range are aligned to the transcript in one
- * ordered pass and a cue is derived for each paragraph. Progress and problems are reported on stderr.
+ * <p>All words of the content range (the body text, without the heading) are aligned to the whole
+ * transcript in one ordered pass and a cue is derived for each paragraph. Whatever is spoken before the
+ * first body words (author, title, "chapter one" ...) pairs with nothing and is reported as the
+ * preamble. Footnotes can be matched as spoken text (see {@link NotesMode}). Progress and problems are
+ * reported on stderr.
  */
 final class Aligner {
 
@@ -20,12 +22,37 @@ final class Aligner {
     /** Most transcript words that may sit between two paired words of a paragraph (insertions). */
     private static final int MAX_EXTRA_WORDS = 15;
 
+    /** A preamble longer than this is reported as suspicious. */
+    private static final int MAX_PREAMBLE_WORDS = 60;
+
+    /** The start of the body text is looked for with this many book words (enough that a text that starts with a passage that is not read, such as French, still has plenty that is) ... */
+    private static final int START_WORDS = 100;
+
+    /** ... against this many more transcript words (for words heard in addition), within this many words. */
+    private static final int START_SLACK = 40;
+
+    /**
+     * A pairing at the very start is dropped when the next pairing is more than this many transcript words
+     * later: a preamble word can pair by chance with a book word that is never spoken (for example a Russian
+     * word inside a French passage that is read as a note), and it stands alone.
+     */
+    private static final int MAX_START_GAP = 4;
+
+    private static final int MAX_PREAMBLE_SEARCH = 300;
+
+    /** The start counts as found when its score is at least this much per book word (an exact pair scores 2). */
+    private static final double MIN_START_SCORE_PER_WORD = 0.4;
+
     /** @param totalParagraphs number of paragraphs in the content range, matched or not */
     record Result(List<Cue> cues, int totalParagraphs) {}
 
     private Aligner() {}
 
     static Result align(List<Word> words, ParagraphIndex index, Segment segment) {
+        return align(words, index, segment, NotesMode.AUTO);
+    }
+
+    static Result align(List<Word> words, ParagraphIndex index, Segment segment, NotesMode notesMode) {
         Integer startIdx = index.idToIndex().get(segment.startParagraph);
         if (startIdx == null) {
             throw new AlignException("Start paragraph ID not found in ru.json: " + segment.startParagraph);
@@ -33,8 +60,6 @@ final class Aligner {
 
         Integer contentStartIdx = index.idToIndex().get(segment.contentStartParagraph);
         Integer endIdx = index.idToIndex().get(segment.endParagraph);
-
-        int searchPos = findSearchStart(words, index.paragraphs().get(startIdx));
 
         if (contentStartIdx == null) {
             throw new AlignException("contentStartParagraph ID not found in ru.json: " + segment.contentStartParagraph);
@@ -47,10 +72,17 @@ final class Aligner {
         }
 
         List<Paragraph> paragraphs = index.paragraphs();
-        List<Cue> cues = matchChapter(paragraphs, contentStartIdx, endIdx, words, searchPos);
-        reportUnmatched(paragraphs, contentStartIdx, endIdx, cues);
-        return new Result(cues, endIdx - contentStartIdx + 1);
+        Matched matched = matchChapter(paragraphs, contentStartIdx, endIdx, words, notesMode);
+        reportPreamble(words, matched.cues());
+        reportUnmatched(paragraphs, contentStartIdx, endIdx, matched.cues());
+        return new Result(matched.cues(), endIdx - contentStartIdx + 1);
     }
+
+    /** The cues of one run and how many transcript words were paired with book (or note) words. */
+    private record Matched(List<Cue> cues, int paired) {}
+
+    /** Book words of the content range, in order; note words are the ones inserted from footnotes. */
+    private record Tokens(List<String> words, List<Boolean> isNote, int[] firstOfParagraph) {}
 
     /**
      * Aligns all book words of the content range to the transcript words from {@code searchPos} on in
@@ -58,37 +90,135 @@ final class Aligner {
      * Because the alignment is global, a wrong match far from where a paragraph belongs cannot win, and
      * cues can never overlap or run backwards.
      */
-    private static List<Cue> matchChapter(List<Paragraph> paragraphs, int from, int to, List<Word> words,
-            int searchPos) {
-        List<String> bookTokens = new ArrayList<>();
-        List<Integer> firstTokenOfParagraph = new ArrayList<>();
+    private static Matched matchChapter(List<Paragraph> paragraphs, int from, int to, List<Word> words,
+            NotesMode notesMode) {
+        boolean anyNotes = false;
         for (int i = from; i <= to; i++) {
-            firstTokenOfParagraph.add(bookTokens.size());
-            for (String span : WordTimer.spans(paragraphs.get(i).cyr)) {
-                String folded = WordTimer.fold(span);
-                if (!folded.isEmpty()) {
-                    bookTokens.add(folded);
-                }
+            anyNotes |= !paragraphs.get(i).notes.isEmpty();
+        }
+        Matched without = matchChapter(paragraphs, from, to, words, false);
+        if (!anyNotes || notesMode == NotesMode.IGNORED) {
+            return without;
+        }
+        Matched with = matchChapter(paragraphs, from, to, words, true);
+        if (notesMode == NotesMode.SPOKEN) {
+            return with;
+        }
+        int margin = Math.max(10, words.size() / 50);
+        boolean spoken = with.paired() >= without.paired() + margin;
+        System.err.println("notes: auto -> " + (spoken ? "spoken" : "ignored") + " (transcript words paired: "
+                + with.paired() + " with notes, " + without.paired() + " without)");
+        return spoken ? with : without;
+    }
+
+    private static Matched matchChapter(List<Paragraph> paragraphs, int from, int to, List<Word> words,
+            boolean withNotes) {
+        Tokens tokens = tokens(paragraphs, from, to, withNotes);
+        String[] spoken = new String[words.size()];
+        for (int j = 0; j < spoken.length; j++) {
+            spoken[j] = WordTimer.fold(words.get(j).word);
+        }
+        String[] book = tokens.words().toArray(new String[0]);
+        int start = bodyStart(book, spoken);
+        String[] spokenFromStart = java.util.Arrays.copyOfRange(spoken, start, spoken.length);
+        int[] anchor = WordTimer.align(book, spokenFromStart);
+        dropLonePairsAtStart(anchor);
+        for (int t = 0; t < anchor.length; t++) {
+            if (anchor[t] >= 0) {
+                anchor[t] += start;
             }
         }
-        firstTokenOfParagraph.add(bookTokens.size());
 
-        String[] spoken = new String[Math.max(0, words.size() - searchPos)];
-        for (int j = 0; j < spoken.length; j++) {
-            spoken[j] = WordTimer.fold(words.get(searchPos + j).word);
+        int paired = 0;
+        for (int a : anchor) {
+            if (a >= 0) {
+                paired++;
+            }
         }
-        int[] anchor = WordTimer.align(bookTokens.toArray(new String[0]), spoken);
-
         List<Cue> cues = new ArrayList<>();
         for (int i = from; i <= to; i++) {
-            int tokFrom = firstTokenOfParagraph.get(i - from);
-            int tokTo = firstTokenOfParagraph.get(i - from + 1);
-            Cue cue = cueFromAnchors(paragraphs.get(i), anchor, tokFrom, tokTo, words, searchPos);
+            int tokFrom = tokens.firstOfParagraph()[i - from];
+            int tokTo = tokens.firstOfParagraph()[i - from + 1];
+            Cue cue = cueFromAnchors(paragraphs.get(i), anchor, tokens.isNote(), tokFrom, tokTo, words, withNotes);
             if (cue != null) {
                 cues.add(cue);
             }
         }
-        return cues;
+        return new Matched(cues, paired);
+    }
+
+    /**
+     * Where the body text starts in the transcript: the position from which the first book words are best
+     * explained, as late as possible among (nearly) equally good positions (so a preamble that repeats the first
+     * words of the text, such as a title or an epigraph, is not taken for the text). Returns 0 when no
+     * position explains the start well, for example when the text begins with a passage that is not read.
+     */
+    static int bodyStart(String[] book, String[] spoken) {
+        int k = Math.min(book.length, START_WORDS);
+        if (k == 0) {
+            return 0;
+        }
+        String[] head = java.util.Arrays.copyOf(book, k);
+        int last = Math.min(spoken.length - 1, MAX_PREAMBLE_SEARCH);
+        int[] scores = new int[last + 1];
+        int best = 0;
+        for (int c = 0; c <= last; c++) {
+            String[] window = java.util.Arrays.copyOfRange(spoken, c, Math.min(spoken.length, c + k + START_SLACK));
+            scores[c] = WordTimer.score(head, window);
+            best = Math.max(best, scores[c]);
+        }
+        int bestAt = 0;
+        for (int c = 0; c <= last; c++) {
+            if (scores[c] >= best) {
+                bestAt = c;
+            }
+        }
+        return best >= MIN_START_SCORE_PER_WORD * k ? bestAt : 0;
+    }
+
+    /** Unpairs the first paired words while each stands more than {@link #MAX_START_GAP} words before the next. */
+    static void dropLonePairsAtStart(int[] anchor) {
+        int first = nextPaired(anchor, 0);
+        while (first >= 0) {
+            int next = nextPaired(anchor, first + 1);
+            if (next < 0 || anchor[next] - anchor[first] <= MAX_START_GAP) {
+                return;
+            }
+            anchor[first] = -1;
+            first = next;
+        }
+    }
+
+    private static int nextPaired(int[] anchor, int from) {
+        for (int t = from; t < anchor.length; t++) {
+            if (anchor[t] >= 0) {
+                return t;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * The words to align: those of each paragraph and, when {@code withNotes}, the words of its notes right
+     * after the word that ends at or after the note's marker. The book's own words stay in place: a passage
+     * the narrator replaced by a note (a French passage read in translation) is simply left unpaired.
+     */
+    private static Tokens tokens(List<Paragraph> paragraphs, int from, int to, boolean withNotes) {
+        List<String> words = new ArrayList<>();
+        List<Boolean> isNote = new ArrayList<>();
+        int[] first = new int[to - from + 2];
+        for (int i = from; i <= to; i++) {
+            first[i - from] = words.size();
+            Paragraph p = paragraphs.get(i);
+            for (BookWords.Entry e : BookWords.expand(p.cyr, withNotes ? p.notes : List.of())) {
+                if (!e.folded().isEmpty()) {
+                    words.add(e.folded());
+                    isNote.add(e.isNote());
+                }
+            }
+        }
+        first[to - from + 1] = words.size();
+        return new Tokens(words, isNote, first);
     }
 
     /**
@@ -96,8 +226,8 @@ final class Aligner {
      * paired with, or returns null if too few were. Paired words that lie far away from the rest (a
      * spurious pairing of a common word) are ignored: only the largest group of close pairings is used.
      */
-    private static Cue cueFromAnchors(Paragraph paragraph, int[] anchor, int tokFrom, int tokTo,
-            List<Word> words, int searchPos) {
+    private static Cue cueFromAnchors(Paragraph paragraph, int[] anchor, List<Boolean> isNote, int tokFrom,
+            int tokTo, List<Word> words, boolean withNotes) {
         int tokens = tokTo - tokFrom;
         if (tokens == 0) {
             return null;
@@ -132,23 +262,40 @@ final class Aligner {
         if (bestCount == 0 || bestCount < Math.max(1, (int) (MIN_MATCH_RATIO * tokens))) {
             return null;
         }
-        int first = searchPos + anchor[bestFrom];
-        int last = searchPos + anchor[bestTo];
-        return buildCue(paragraph, words, first, last, bestFrom - tokFrom);
-    }
-
-    /** Position in the transcript just after the anchor paragraph, or 0 (with a warning) if it is not found. */
-    private static int findSearchStart(List<Word> words, Paragraph anchor) {
-        String[] anchorTokens = TextNormalizer.normalizeAndTokenize(anchor.cyr);
-        FuzzyMatcher.MatchResult anchorMatch = FuzzyMatcher.fuzzyMatch(anchorTokens, new String[0], words, 0);
-        if (anchorMatch != null) {
-            return anchorMatch.lastMatchedWordIndex + 1;
+        int bookWordsBefore = 0;
+        for (int t = tokFrom; t < bestFrom; t++) {
+            if (!isNote.get(t)) {
+                bookWordsBefore++;
+            }
         }
-        System.err.println("Warning: anchor paragraph not matched, starting search from position 0.");
-        return 0;
+        return buildCue(paragraph, words, anchor[bestFrom], anchor[bestTo], bookWordsBefore, withNotes);
     }
 
-    private static Cue buildCue(Paragraph paragraph, List<Word> words, int first, int last, int wordOffset) {
+    /** Prints what was spoken before the first matched paragraph (author, title, chapter number ...). */
+    private static void reportPreamble(List<Word> words, List<Cue> cues) {
+        if (cues.isEmpty()) {
+            return;
+        }
+        double firstStart = cues.get(0).start;
+        StringBuilder text = new StringBuilder();
+        int count = 0;
+        for (Word w : words) {
+            if (w.start >= firstStart) {
+                break;
+            }
+            text.append(count > 0 ? " " : "").append(w.word);
+            count++;
+        }
+        System.err.println("preamble: " + count + " words before the first matched paragraph"
+                + (count > 0 ? ": " + text : ""));
+        if (count > MAX_PREAMBLE_WORDS) {
+            System.err.println("Warning: long preamble (" + count + " words); check that the start of the "
+                    + "chapter was matched correctly.");
+        }
+    }
+
+    private static Cue buildCue(Paragraph paragraph, List<Word> words, int first, int last, int wordOffset,
+            boolean withNotes) {
         List<CueWord> cueWords = new ArrayList<>();
         for (int w = first; w <= last; w++) {
             Word word = words.get(w);
@@ -165,7 +312,7 @@ final class Aligner {
         cue.end = words.get(last).end;
         cue.wordOffset = wordOffset;
         cue.words = cueWords;
-        cue.wordStarts = roundMillis(WordTimer.wordStarts(paragraph.cyr, cueWords, cue.start, cue.end));
+        cue.wordStarts = roundMillis(WordTimer.wordStarts(paragraph.cyr, withNotes ? paragraph.notes : List.of(), cueWords, cue.start, cue.end));
         return cue;
     }
 

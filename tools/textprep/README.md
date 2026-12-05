@@ -37,6 +37,12 @@ long paragraph that is split keeps the same `src` in all its parts). A heading a
 `"heading": { "level": "chapter", "number": 3 }` (`number` only when the source knows it; `level` is
 `"heading"` for a heading that matched no rule). `segment` reads this. On a split heading only the first part has it.
 
+A paragraph whose source has footnote markers linked to their notes (`noteRefs` with a `note` index, see
+`epub2json`) also has `"notes": [ { "at": 120, "text": "...", "src": 3470 } ]`: the marker stood after `at`
+characters of that paragraph's text (`cyr` / `text`), `text` is the note without its leading `↑`, `src` is the note's
+index in the source file. Positions are corrected for cleaning and for the splitting of long paragraphs (a note goes
+to the part that holds its marker). The notes themselves stay out of the paragraph list.
+
 ## Processing
 
 - Removes footnote markers of the form `[123]`.

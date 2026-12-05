@@ -101,4 +101,35 @@ class BlockExtractorTest {
                 HEAD + "<p>Слово<sup><a href=\"#n\">1</a></sup></p></body></html>", 0, false);
         assertEquals("Слово1", ps.get(0).text);
     }
+
+    @Test
+    void recordsWhereEachMarkerStoodAndWhereItPointed() {
+        List<Paragraph> ps = extract(
+                "<p>  Один  <sup><a href=\"#n1\">[1]</a></sup> два<sup><a href=\"#n2\">2</a></sup></p>");
+        Paragraph p = ps.get(0);
+        assertEquals("Один два", p.text);
+        assertEquals(2, p.noteRefs.size());
+        assertEquals(5, p.noteRefs.get(0).at);   // after "Один "
+        assertEquals("#n1", p.noteRefs.get(0).to);
+        assertEquals(8, p.noteRefs.get(1).at);   // at the end
+        assertEquals("#n2", p.noteRefs.get(1).to);
+        assertNull(p.noteRefs.get(0).note);
+    }
+
+    @Test
+    void aMarkerAtTheStartOrEndOfAParagraphStaysInsideTheText() {
+        Paragraph p = extract("<p><sup><a href=\"#a\">1</a></sup>Слово <sup><a href=\"#b\">2</a></sup></p>").get(0);
+        assertEquals("Слово", p.text);
+        assertEquals(0, p.noteRefs.get(0).at);
+        assertEquals(5, p.noteRefs.get(1).at);
+    }
+
+    @Test
+    void collectsIdsOfTheBlockAndOfInlineElementsAsLinkTargets() {
+        List<Paragraph> ps = extract("<ol><li id=\"cite_note-1\"><a href=\"#r\">↑</a> Текст.</li></ol>"
+                + "<p><span id=\"inner\">Слово</span> ещё</p><p>Без.</p>");
+        assertEquals(List.of("cite_note-1"), ps.get(0).anchorIds);
+        assertEquals(List.of("inner"), ps.get(1).anchorIds);
+        assertNull(ps.get(2).anchorIds);
+    }
 }

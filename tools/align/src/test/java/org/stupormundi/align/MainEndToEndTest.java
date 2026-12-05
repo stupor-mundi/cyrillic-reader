@@ -108,8 +108,8 @@ class MainEndToEndTest {
     }
 
     @Test
-    void anchorParagraphSkipsTheSpokenPreamble() throws IOException {
-        // "мой отец" is also spoken in the preamble; the anchor (heading) paragraph moves the search past it.
+    void spokenPreambleThatRepeatsTheFirstWordsIsSkipped() throws IOException {
+        // "мой отец" is also spoken in the preamble; the body start is the later, complete match.
         String[] words = {"мой", "отец", "глава", "первая", "мой", "отец", "служил"};
         JsonNode result = align(
                 new String[] {"Глава первая", "Мой отец служил."},
@@ -120,7 +120,7 @@ class MainEndToEndTest {
     }
 
     @Test
-    void anchorThatIsNotFoundFallsBackToSearchingFromTheStart() throws IOException {
+    void theHeadingTextDoesNotHaveToMatchAnything() throws IOException {
         String[] words = {"мой", "отец", "служил"};
         JsonNode result = align(
                 new String[] {"Совершенно другой заголовок", "Мой отец служил."},

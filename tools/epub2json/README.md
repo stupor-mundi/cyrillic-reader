@@ -38,6 +38,10 @@ run again until the outline and the checks look right.
 - Collapses whitespace (non-breaking and thin spaces too). Everything else about the text is left alone.
 - Removes footnote markers (`<sup class="mw-ref">`, `epub:type="noteref"`, a superscript with a link to `#...`)
   and counts them in `refs`. The notes themselves stay as paragraphs (they start with `↑` in Wikisource files).
+  Each marker is also recorded in `noteRefs` (`at`: it stood after that many characters of `text`; `to`: its link
+  target such as `#cite_note-1`; `note`: index in `paragraphs` of the paragraph that has that id, in the same
+  document or in the file the link names; left out when no paragraph has it). Nothing is specific to one book; the
+  summary reports how many markers were linked.
 - **Keeps everything.** Front matter, the table of contents, notes, "About this edition" are paragraphs too, so a
   later step can label them instead of cutting them. Their document carries the EPUB's own `landmark` when it has one.
 - Marks headings with a level and a number following the profile (below); Roman numerals typed with Cyrillic
@@ -91,7 +95,8 @@ The report shows the count per kind, and `--inspect` lists every range that is n
       "paragraphs": [
         { "text": "ЧАСТЬ ПЕРВАЯ.", "doc": 1, "tag": "div", "class": "header3", "role": "heading", "ariaLevel": 3,
           "heading": { "level": "part", "number": 1 } },
-        { "text": "Ну, князь, ...", "doc": 1, "tag": "p", "refs": 1 }
+        { "text": "Ну, князь, ...", "doc": 1, "tag": "p", "refs": 1,
+          "noteRefs": [ { "at": 120, "to": "#cite_note-n1-1", "note": 3070 } ] }
       ]
     }
 

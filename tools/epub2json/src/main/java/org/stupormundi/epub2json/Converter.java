@@ -54,6 +54,7 @@ final class Converter {
         }
         book.paragraphs = HeadingDetector.detect(blocks, profile);
         Labeler.label(book, profile, labels);
+        NoteLinker.link(book);
         return book;
     }
 

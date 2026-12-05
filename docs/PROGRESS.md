@@ -7,13 +7,14 @@ Each entry: what changed, which files, what is still open. Read `PROJECT.md` fir
 ## Next / blocked on the other machine
 
 - `[laptop]` Next book (War and Peace, whole text from EPUBs): `epub2json` and the `textprep` bridge exist (2026-12-01
-  entries). Next, in order: (1) (done 2026-12-02) `segment` takes chapters from `heading` data in `ru.json`; (2) (done 2026-12-02, `chapmap`, used by `chunk --chapter`) find the English chapter starts for each Russian chapter; (3) footnotes: decided 2026-12-02 to leave them out for now, revisit at a later refinement
-  stage. They stay in `.src.json` as kind `note`. In the Russian volume they are Tolstoy's own Russian translations
+  entries). Next, in order: (1) (done 2026-12-02) `segment` takes chapters from `heading` data in `ru.json`; (2) (done 2026-12-02, `chapmap`, used by `chunk --chapter`) find the English chapter starts for each Russian chapter; (3) footnotes: (step 1 done 2026-12-05: `epub2json` links markers to notes and `ru.json` has `notes`; the earlier
+  decision of 2026-12-02 to leave them out is superseded because the narrator reads them). They stay in `.src.json` as kind `note`. In the Russian volume they are Tolstoy's own Russian translations
   of his French passages (394, one list at the end; every marker links to its note by id, which `epub2json`
   currently drops, so adding the id would give an exact mapping); in Maude's English there are 22, after each
   chapter, mixed with translator notes. Idea for later: a `notes` list on the Russian paragraph in `ru.json`,
-  shown on tap in the reader. Open: whether the narrator reads the French aloud (matters for `align`).
-  Waiting on *War and Peace* audio, then (4) `align`: the chapter anchor is the heading text ("I."), which will not
+  shown on tap in the reader. Answered 2026-12-03 (sample transcripts): the narrator does not read the French; he reads
+  the Russian translation of it (the footnote text) in its place, so the footnotes matter for `align` (see the entry of that date).
+  (Part 1 transcribed and `align` rebuilt on 2026-12-05, see that entry.) (4) `align`: the chapter anchor was the heading text ("I."), which will not
   match how it is spoken, and spoken headings differ between books. Design to build, not tied to one convention:
   anchor on the first ~30 body words (search the start of the transcript), keep the transcript words before it as
   `preamble` in the cues for diagnostics, give the heading paragraph a cue only if the preamble plausibly matches
@@ -47,6 +48,31 @@ Each entry: what changed, which files, what is still open. Read `PROJECT.md` fir
 ### Todo (not yet prioritized)
 
 Collected 2026-11-30; add new items here, then sort them (P1/P2/P3) in one pass.
+
+- Specification and verification tools: a list from the author (2026-12-05) to pick some from, whenever it fits;
+  it does not change the order of the current tasks. Nothing is decided; the list is only recorded.
+  Where it comes from: the author looked into how software written by LLMs can be specified more formally and
+  validated more. Many of the tools only fit projects with APIs and services; this project is a chain of
+  command line tools that pass JSON files, a Python script and a static web reader.
+  First view (provisional, to be checked when picking): most likely to fit are JSON Schema (the file contracts
+  between tools), property-based tests with jqwik for the Java tools (matchers, chunk merge), mutation testing
+  with PIT (are the `align` tests strong enough), regenerate-and-compare (golden output of a known book such as
+  `pushkin_kd`), ADRs (decisions are now spread over `PROJECT.md` and this log), and the existing AGENTS.md and Cursor
+  rules. Probably not worth it here: API and service tools (OpenAPI, AsyncAPI, Protocol Buffers, Avro, Smithy,
+  TypeSpec, Pact, Schemathesis, Cedar, OPA), formal models (Alloy, Quint, TLA+: nothing concurrent or distributed),
+  Rust verifiers (Kani, Verus, Creusot), C4 and Structurizr (system too small), and the other property-testing
+  libraries (Kotest is Kotlin, Hypothesis is Python, QuickTheories and junit-quickcheck overlap with jqwik).
+  Spec-driven workflows (Spec Kit, OpenSpec, Kiro, BMAD) are a heavier process; maybe borrow ideas only.
+  - Data and API contracts: JSON Schema, Avro, Open Data Contract Standard, OpenAPI, AsyncAPI, Protocol Buffers,
+    TypeSpec, Smithy
+  - Behaviour specs and requirements: Gherkin, EARS, Example Mapping, Specification by example
+  - Property-based testing: jqwik, Kotest, QuickTheories, junit-quickcheck, Hypothesis
+  - Formal models: Alloy, Quint, TLA+
+  - Policy: Cedar, OPA / Rego
+  - Architecture: Architecture decision records (ADRs), C4 model, Structurizr, ArchUnit
+  - Spec-driven AI workflows: Spec Kit, OpenSpec, Kiro, BMAD Method, AGENTS.md, Cursor rules
+  - Testing of tests and contracts: PIT, mutation testing, Pact, Schemathesis, regenerate-and-compare
+  - Rust and verification: Rust, Kani, Verus, Creusot
 
 - Read a sample of word links from chapters 2 to 14 in the reader (only chapter 1 has been checked by eye);
   decide whether the default threshold 0.6 is right for words.
@@ -136,6 +162,134 @@ Collected 2026-11-30; add new items here, then sort them (P1/P2/P3) in one pass.
 - Chapter switching has no guard against two quick switches overlapping (the slower cue load could win).
 
 ## Log
+
+### 2026-12-05 `[laptop]` (link: War and Peace chapters 2 to 7, levels 1 and 2)
+
+- Ran level 1 and level 2 for `s002`..`s007` (`data/wp/links.json`, not committed); with chapter 1 that is chapters 1 to 7.
+  Chapter 1 cost about US$1 in total (user's figure). Level 2 is the slow part: about 7 s per call (long answers),
+  level 1 about 1.5 s; a 44-chunk chapter takes about 5 minutes at level 2.
+- Chapter 4 had one chunk without links (`c000121`, four attempts all rejected: its English side started one paragraph
+  early). Hand edit in `data/wp/chunks.json`: `en-000167` moved from `c000121` to the end of `c000120` (backup
+  `data/wp/chunks.bak-before-c000121-fix.json`); chapter 4 re-run, no failed chunks. Other chunks without links are
+  only the ones without English (`c000107`).
+- Idea: a `link` failure of this kind (a long run of English before the first matching sentence) points to a misplaced
+  English paragraph at a chunk border in `chunks.json`; worth a check for other failed chunks in later chapters.
+- Reader check: `web/public/data/wp` is a symlink to `data/wp` (gitignored with the data); run with
+  `VITE_BOOK_ID=wp npx vite` (no need to change `.env.local`). Chapter 1 loads, audio plays, Russian, transliteration and
+  English highlight in sync (a French letter paragraph shows the English phrase lit while the French word is spoken).
+  The chapter selector lists 65 chapters (the audio index covers all of Tom 1), but only 1 to 25 have text and cues.
+- Level 3 (words) run for `s001` only: 30 calls, 28,038 input and 16,646 output tokens, 437 word links kept (37 dropped),
+  about 3 minutes. Not looked at by eye yet. Next: chapters 8 to 25 (levels 1 and 2) in groups.
+
+### 2026-12-05 `[laptop]` (link: Part 1 of War and Peace, chapter 1 test)
+
+- Dry run for all of Part 1 (level 1): 648 chunks, 2,844 Russian and 2,942 English sentences, about 495 model calls
+  (153 chunks are 1:1 or one-sided and need none). `link` needs network access outside the sandbox.
+- Ran `s001` level 1 and level 2 (`data/wp/links.json`, not committed). Level 1: 32 calls, 23,601 input and 3,307 output
+  tokens; 117 sentence links (112 high, 5 medium); 98.7 % of Russian words covered. Level 2: 31 calls, 34,542 input and
+  18,103 output tokens; 242 phrase links kept (18 dropped), 76.7 % of the Russian words in linked sentences covered.
+  Cheap: about US$0.07 and US$0.37 at assumed Sonnet prices. Not looked at by eye yet. Level 3 (words) not run.
+- Next: look at chapter 1 in the reader, then decide on more chapters (level 3 is the expensive one, optional).
+
+### 2026-12-05 `[laptop]` (chunk: Part 1 of War and Peace, all 25 chapters)
+
+- Ran `chunk --chapter N` for N = 1..25 in batches (dry run first). `data/wp/chunks.json` has 639 chunks: every Russian
+  paragraph up to `ru-001195` appears exactly once, English ids are in order. Not committed (`data/`).
+- Chapter 4 was run twice (first result had rows of up to 13 Russian paragraphs; second max 9); backup of the earlier file:
+  `data/wp/chunks.bak-before-ch4-rerun.json`. Chapter 18 failed once with `IllegalArgumentException: lastRuCovered
+  'ru-000902' is not in candidates` (the model named a paragraph outside the window; this is not covered by the
+  retry-on-validation-failure path, so the run stops; re-running the chapter worked). Idea: treat it as a validation failure.
+- Hand edit: `en-000113` was in both `c000111` and `c000112`; removed it from `c000112`. A re-run of chapter 4 may bring
+  it back (the English start in `en_chapters.json` is 114 but the window looks 15 paragraphs back).
+- Chapters 21 and 23 were re-run (coarse first time: avg 5.0 and 6.3 Russian paragraphs per row; now 4.1 and 3.3, max 7
+  and 8); backup `data/wp/chunks.bak-before-ch21-23-rerun.json`. The file now has 648 chunks, checks still pass (every
+  Russian paragraph once, no English paragraph twice).
+- Granularity varies per chapter: most are 1 to 3 Russian paragraphs per row; coarser: ch 4 (4.6), 6 (2.7), 9 (3.4), 11,
+  13, 21 (5.0, max 9) and 23 (6.3, max 10). Could re-run those if the reader shows the rows too long.
+- Rows without English: chapter headings `V.` (`c000193`), `VIII.` (`c000392`), `c000621`, `c000914`, `c001062` (Maude's
+  chapter numbering differs from the Russian) and two single paragraphs (`c000107`, `c000364`), and `c001133`.
+- Next: view it in the reader (`VITE_BOOK_ID=wp`, copy `data/wp` into `web/public/data/wp`, needs `links.json`
+  only for English highlighting), then decide about `link` for Part 1.
+
+### 2026-12-05 `[laptop]` (align: body anchor, spoken footnotes; Part 1 aligned)
+
+- `tools/align` no longer looks for the heading. All words of the content range are aligned to the whole transcript;
+  `Aligner.bodyStart` first finds where the body begins (the first 100 book words against a sliding window of the
+  first 300 transcript words, latest position among equally good ones, so a preamble that repeats the first words,
+  like the *Captain's Daughter* epigraph "Да кто его отец?", is not taken for the text; 0 when no position fits).
+  A lone chance pairing right before the text is dropped (`dropLonePairsAtStart`). The spoken words before the first
+  matched paragraph are printed as `preamble:` on stderr (warning above 60 words). `startParagraph` is now only
+  checked for existence. `FuzzyMatcher` is no longer used by `Aligner` (its tests remain).
+- Footnotes: `ru.json` `notes` are read (`Note`, `Paragraph.notes`). Setting `notes` in the new optional
+  `<dataDir>/<bookId>/align.json` (`"spoken"`, `"ignored"`, `"auto"`; default `auto`) controls whether the note text
+  is matched at its marker (`BookWords`), both for the chapter alignment and for `wordStarts` (so words after a note
+  are not paired with a similar word inside it). The French text itself stays in the book words and simply stays
+  unpaired, so it is spread over the time the translation is read. `auto` runs both and takes the notes if they pair at
+  least max(10, 2% of transcript) more transcript words. `data/wp/align.json` is `{"notes": "spoken"}` (auto flipped
+  between chapters with few notes). Output JSON is unchanged.
+- Tests: `NotesAndStartTest` (new), two renamed in `MainEndToEndTest`; 93 pass. `golden-check.sh data pushkin_kd`:
+  13 of 14 identical; `s001` differs on purpose: the first cue used to start at 30.23 ("отец?" of the epigraph), now at
+  34.402 ("Отец мой Андрей...", which is what the README example already showed).
+- Ran all 25 chapters of Part 1 (`data/wp/cues/s001`-`s025.json`, not committed): 1,146 of 1,168 paragraphs have a cue,
+  every chapter's preamble is just the spoken title ("Глава третья."; chapter 1: author, title, part, chapter).
+  Unmatched: the `————` scene breaks (7), one French phrase (ru-000535), and the French letters of `s022`
+  (ru-000992...ru-001007, 14 paragraphs).
+- Known limitation: a footnote that translates several paragraphs (the letters in chapter 22, one note on the first
+  paragraph of each letter) gives one long cue on that first paragraph; the following French paragraphs get none.
+  Idea: split the note's words over the next foreign-script paragraphs.
+- Open: listen-check some cues (start of chapters, a few French dialogue paragraphs); decide about the long-note case.
+  The main reader cannot show `wp` yet (no `chunks.json`), so there is a throwaway check page in `temp/listencheck/`
+  (not committed): `python3 temp/listencheck/serve.py`, then `http://localhost:8765/temp/listencheck/index.html?seg=s001`
+  (word highlight from `wordStarts`, click a paragraph to play it, jump buttons for notes; red = no cue).
+
+### 2026-12-05 `[laptop]` (footnote links, step 1)
+
+- `epub2json`: every removed footnote marker is now recorded on its paragraph as `noteRefs` (`at`, `to`, `note`).
+  `at` is the position in `text`; `note` is the index of the paragraph holding the id the marker links to (same
+  document, or the file named in the link; ids are looked up per document, so volumes that reuse `cite_note-1` do
+  not mix). New `NoteRef`, `NoteLinker`; `BlockExtractor` collects the ids of blocks and inline elements as link
+  targets. The summary prints how many markers were linked. Text and `refs` are unchanged.
+- `textprep`: a paragraph with linked notes gets `notes: [{at, text, src}]` in `ru.json` / `en.json` (`↑` removed from
+  the note; `at` corrected for cleaning and for splitting of long paragraphs, new `NoteMapper`). `web/src/types.ts`
+  has `ParagraphNote` and the optional `notes`; READMEs of both tools updated. The contract change is additive.
+- Checked on *War and Peace* Tom 1: 398 of 398 markers linked, 394 of them to the 394 notes (one each, no note
+  unused; the other 4 are in the "about this edition" page). Regenerated `data/wp/ru.src.json` and `ru.json`: the
+  paragraphs are identical to before, plus 394 notes on 330 paragraphs; `en.json` identical. The markers sit
+  right after the French passages.
+- Transcribed Part 1 (WhisperX, CPU): `data/wp/words/s001.json`..`s025.json`, 38,585 words in total (not committed).
+  A laptop suspend froze the last file mid-run; it was rerun. Use `systemd-inhibit` for long runs.
+- Not done yet: `align` anchoring on body text and the `notes` option
+  (`"spoken" | "ignored" | "auto"`), which is the reason for this work.
+
+### 2026-12-03 `[laptop]` (War and Peace Tom 1: sample transcripts, what the narrator says)
+
+- Moved the data to `data/wp/` (ru/en json, `en_chapters.json`, `audio.json`, 65 MP3s in `audio/`) and ran `segment`:
+  65 segments, all with audio. Transcribed samples with WhisperX (first 3 min of s001, s002, s010, s026, s033, s047,
+  s056; last minute of s001 and s025), in `temp/clips/` (not committed; derived from audio). Run `transcribe.py` with
+  `tools/transcribe/venv/bin/python` and `HF_HUB_OFFLINE=1` (models are cached; without it the sandbox blocks the
+  Hugging Face check). The torchcodec warning is harmless.
+- **Spoken chapter starts differ per chapter**, as feared: s001 "[Лев] Николаевич Толстой. Война и мир. Том первый. Часть
+  первая. Глава первая." (no chapter title); s002: nothing, the body starts right away; s010 and s056: "Глава 10" (Whisper
+  writes the number as digits); s033: "Глава восьмая"; s026: "Часть вторая. Глава первая."; s047: "Часть третья Глава первая".
+  About 1 s of silence first, the preamble is under 6 s. Roman numerals in the text, ordinals or digits in the ASR, or
+  nothing at all: this confirms anchoring on body text and not on the heading.
+- **The narrator reads the Russian translation of the French, not the French.** s001: the text has "Eh bien, mon prince.
+  Gênes et Lucques ne sont plus que des apanages, des поместья, de la famille Buonaparte." and the audio says "Ну,
+  князь, Генуя и Лукка поместье фамилии Бонапарте"; at the end of the chapter the text has "Lise (la femme du jeune
+  Болконский) ... Ce sera dans votre famille, que je ferai mon apprentissage de vieille fille." and the audio says
+  "с Лиз, женой Балконского ... Я в вашем семействе начну обучаться ремеслу старой девицы". That is the footnote
+  text (Tolstoy's own translation). Consequences for `align`: French passages in `ru.json` have no matching speech
+  and the spoken translation has no matching text, unless the footnote translation is put into the text for
+  matching. So the footnotes (parked, see the "Next" item) probably have to come before a good `align` of this book.
+  Not yet checked how consistent this is through the book (whether every French passage is replaced, and mixed
+  sentences).
+- Scene breaks: `ru.json` has 14 "————" paragraphs (also as the last paragraph of a chapter, s025); they are not
+  spoken and must not break the matching.
+- ASR errors seen: "Лев" heard as "Олег", names mangled ("Болконский" as "Балконский", "эскадрон" as "эскандрон");
+  expected, the matcher already tolerates them.
+- Chapter ends: s001 and s025 end with the last text words and no outro (checked on two chapters only).
+- Next: design the body-text anchor for `align` with this in mind; decide how to handle the footnote translations
+  (use footnote text as an alternative text for the French paragraph, probably); then transcribe the Part 1 chapters.
 
 ### 2026-12-03 `[laptop]` (segment: audio order from config)
 

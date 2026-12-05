@@ -36,6 +36,9 @@ final class BlockExtractor {
     private final StringBuilder run = new StringBuilder();
     private Element runOwner;
     private int runRefs;
+    private final List<Integer> runMarkOffsets = new ArrayList<>();
+    private final List<String> runMarkHrefs = new ArrayList<>();
+    private final List<String> runAnchors = new ArrayList<>();
 
     private BlockExtractor(boolean dropNoteRefs, int docIndex) {
         this.dropNoteRefs = dropNoteRefs;
@@ -70,6 +73,8 @@ final class BlockExtractor {
                         runOwner = owner;
                     }
                     runRefs++;
+                    runMarkOffsets.add(run.length());
+                    runMarkHrefs.add(noteHref(child));
                 } else if (name.equals("br")) {
                     flush();
                 } else if (BLOCK.contains(name)) {
@@ -77,6 +82,9 @@ final class BlockExtractor {
                     collect(child, child);
                     flush();
                 } else {
+                    if (!child.id().isEmpty()) {
+                        runAnchors.add(child.id());
+                    }
                     collect(child, owner);
                 }
             }
@@ -96,11 +104,51 @@ final class BlockExtractor {
     private void flush() {
         String text = SPACES.matcher(run).replaceAll(" ").trim();
         if (!text.isEmpty() && runOwner != null) {
-            out.add(paragraph(text, runOwner, runRefs));
+            Paragraph p = paragraph(text, runOwner, runRefs);
+            p.noteRefs = noteRefs(text);
+            p.anchorIds = anchors(runOwner);
+            out.add(p);
         }
         run.setLength(0);
         runOwner = null;
         runRefs = 0;
+        runMarkOffsets.clear();
+        runMarkHrefs.clear();
+        runAnchors.clear();
+    }
+
+    /** Positions of the removed markers in the final (whitespace-collapsed, trimmed) text. */
+    private List<NoteRef> noteRefs(String text) {
+        if (runMarkOffsets.isEmpty()) {
+            return null;
+        }
+        List<NoteRef> refs = new ArrayList<>();
+        for (int i = 0; i < runMarkOffsets.size(); i++) {
+            String prefix = SPACES.matcher(run.substring(0, runMarkOffsets.get(i))).replaceAll(" ");
+            if (prefix.startsWith(" ")) {
+                prefix = prefix.substring(1);
+            }
+            refs.add(new NoteRef(Math.min(prefix.length(), text.length()), runMarkHrefs.get(i)));
+        }
+        return refs;
+    }
+
+    private List<String> anchors(Element owner) {
+        List<String> ids = new ArrayList<>();
+        if (!owner.id().isEmpty()) {
+            ids.add(owner.id());
+        }
+        ids.addAll(runAnchors);
+        return ids.isEmpty() ? null : ids;
+    }
+
+    /** The link target of a marker: its own href, or that of the link inside it. */
+    private static String noteHref(Element marker) {
+        Element link = marker.normalName().equals("a") ? marker : marker.selectFirst("a[href]");
+        if (link == null || link.attr("href").isEmpty()) {
+            return null;
+        }
+        return link.attr("href");
     }
 
     private Paragraph paragraph(String text, Element owner, int refs) {

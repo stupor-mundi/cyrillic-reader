@@ -40,6 +40,16 @@ final class WordTimer {
      * @return one start time per span of {@code cyr}, never decreasing, within [cueStart, cueEnd]
      */
     static double[] wordStarts(String cyr, List<CueWord> heard, double cueStart, double cueEnd) {
+        return wordStarts(cyr, List.of(), heard, cueStart, cueEnd);
+    }
+
+    /**
+     * As above, for a paragraph whose notes are read aloud: the words of the notes are part of what is heard
+     * (in place of a passage the narrator replaced) and take part in the alignment, so that the words after
+     * a note are not paired with a similar word inside it. They get no time of their own.
+     */
+    static double[] wordStarts(String cyr, List<Note> notes, List<CueWord> heard, double cueStart,
+            double cueEnd) {
         String[] spans = spans(cyr);
         int n = spans.length;
         double[] starts = new double[n];
@@ -47,11 +57,9 @@ final class WordTimer {
             return starts;
         }
 
-        String[] book = new String[n];
         double[] weight = new double[n];
         for (int i = 0; i < n; i++) {
-            book[i] = fold(spans[i]);
-            weight[i] = book[i].length();
+            weight[i] = fold(spans[i]).length();
         }
         int m = heard.size();
         String[] spoken = new String[m];
@@ -59,7 +67,18 @@ final class WordTimer {
             spoken[j] = fold(heard.get(j).text);
         }
 
-        int[] anchor = align(book, spoken); // anchor[i] = index into heard, or -1
+        List<BookWords.Entry> entries = BookWords.expand(cyr, notes);
+        String[] book = new String[entries.size()];
+        for (int e = 0; e < book.length; e++) {
+            book[e] = entries.get(e).folded();
+        }
+        int[] combined = align(book, spoken);
+        int[] anchor = new int[n]; // anchor[i] = index into heard, or -1
+        for (int e = 0; e < book.length; e++) {
+            if (!entries.get(e).isNote()) {
+                anchor[entries.get(e).span()] = combined[e];
+            }
+        }
 
         // Position of each span on a "reading" axis: letters of all spans in front of it.
         double[] axis = new double[n + 1];
@@ -154,6 +173,18 @@ final class WordTimer {
             }
         }
         return anchor;
+    }
+
+    /** Total score of the best order-preserving alignment of {@code book} to {@code spoken}. */
+    static int score(String[] book, String[] spoken) {
+        int[] anchor = align(book, spoken);
+        int total = 0;
+        for (int i = 0; i < anchor.length; i++) {
+            if (anchor[i] >= 0) {
+                total += pairScore(book[i], spoken[anchor[i]]);
+            }
+        }
+        return total;
     }
 
     private static int pairScore(String a, String b) {

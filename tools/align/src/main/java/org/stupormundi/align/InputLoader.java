@@ -64,12 +64,41 @@ final class InputLoader {
             Paragraph p = new Paragraph();
             p.id = id;
             p.cyr = cyr == null ? "" : cyr;
+            p.notes = readNotes(node.get("notes"));
             paragraphs.add(p);
             idToIndex.put(id, index);
             index++;
         }
 
         return new ParagraphIndex(paragraphs, idToIndex);
+    }
+
+    private static List<Note> readNotes(JsonNode notesNode) {
+        if (notesNode == null || !notesNode.isArray()) {
+            return List.of();
+        }
+        List<Note> notes = new ArrayList<>();
+        for (JsonNode n : notesNode) {
+            String text = textOrNull(n.get("text"));
+            if (text == null || text.isBlank() || !n.hasNonNull("at")) {
+                continue;
+            }
+            Note note = new Note();
+            note.at = n.get("at").asInt();
+            note.text = text;
+            notes.add(note);
+        }
+        notes.sort(java.util.Comparator.comparingInt(n -> n.at));
+        return notes;
+    }
+
+    /** Reads the optional {@code <bookId>/align.json}: {@code {"notes": "spoken" | "ignored" | "auto"}}. */
+    static NotesMode loadNotesMode(ObjectMapper mapper, Path alignConfigPath) throws IOException {
+        if (!Files.exists(alignConfigPath)) {
+            return NotesMode.AUTO;
+        }
+        JsonNode root = mapper.readTree(alignConfigPath.toFile());
+        return NotesMode.parse(root == null ? null : textOrNull(root.get("notes")));
     }
 
     static Segment loadSegment(ObjectMapper mapper, Path audioIndexPath, String segmentId)

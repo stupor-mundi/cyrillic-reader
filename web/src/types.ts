@@ -1,3 +1,11 @@
+/** A footnote of a paragraph: the marker stood after `at` characters of the paragraph text. */
+export interface ParagraphNote {
+  readonly at: number;
+  readonly text: string;
+  /** Index of the note in the epub2json source file. */
+  readonly src: number;
+}
+
 // ru.json – Russian translit and paragraphing output
 export interface RuParagraph {
   readonly id: string;
@@ -7,6 +15,8 @@ export interface RuParagraph {
   readonly src?: number;
   /** Only on headings made from an epub2json source: level ("part", "chapter", ...) and number if known. */
   readonly heading?: { readonly level: string; readonly number?: number };
+  /** Footnotes linked to this paragraph in the source (epub2json `noteRefs`); absent when there are none. */
+  readonly notes?: readonly ParagraphNote[];
 }
 
 export interface RuJson {
@@ -22,6 +32,8 @@ export interface EnParagraph {
   readonly src?: number;
   /** Only on headings made from an epub2json source: level ("part", "chapter", ...) and number if known. */
   readonly heading?: { readonly level: string; readonly number?: number };
+  /** Footnotes linked to this paragraph in the source (epub2json `noteRefs`); absent when there are none. */
+  readonly notes?: readonly ParagraphNote[];
 }
 
 export interface EnJson {

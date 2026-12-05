@@ -12,7 +12,9 @@ import java.util.Map;
  * <p>Russian paragraphs have {@code id}, {@code cyr} and {@code lat}; English paragraphs have
  * {@code id} and {@code text}. IDs are {@code <lang>-NNNNNN}, counted from 1. When the paragraphs came from an
  * {@code epub2json} file, each also has {@code src}: the index of its paragraph in that file, and headings have
- * {@code heading} ({@code level}, and {@code number} when known).
+ * {@code heading} ({@code level}, and {@code number} when known). A paragraph with footnotes also has
+ * {@code notes}: a list of {@code at} (the marker stood after that many characters of the paragraph text),
+ * {@code text} (the note) and {@code src} (index of the note in the source file).
  */
 final class ParagraphJson {
 
@@ -53,6 +55,17 @@ final class ParagraphJson {
                     }
                     entry.put("heading", heading);
                 }
+            }
+            if (sources != null && !sources.get(i).notes().isEmpty()) {
+                List<Map<String, Object>> notes = new ArrayList<>();
+                for (NoteMapper.Note note : sources.get(i).notes()) {
+                    Map<String, Object> n = new LinkedHashMap<>();
+                    n.put("at", note.at());
+                    n.put("text", note.text());
+                    n.put("src", note.src());
+                    notes.add(n);
+                }
+                entry.put("notes", notes);
             }
             entries.add(entry);
         }

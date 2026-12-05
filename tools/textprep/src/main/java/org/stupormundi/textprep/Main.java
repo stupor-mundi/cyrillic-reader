@@ -80,12 +80,12 @@ public class Main {
             if (cleaned.isEmpty()) {
                 continue;
             }
-            boolean first = true;
-            for (String part : ParagraphSplitter.splitLongParagraph(cleaned, MAX_PARAGRAPH_CHARS)) {
-                paragraphs.add(part);
-                SourceJson.SourceRef ref = selection.sources().get(i);
-                sources.add(first ? ref : ref.withoutHeading());
-                first = false;
+            SourceJson.SourceRef ref = selection.sources().get(i);
+            List<String> parts = ParagraphSplitter.splitLongParagraph(cleaned, MAX_PARAGRAPH_CHARS);
+            List<List<NoteMapper.Note>> notes = NoteMapper.map(selection.texts().get(i), ref.notes(), parts);
+            for (int k = 0; k < parts.size(); k++) {
+                paragraphs.add(parts.get(k));
+                sources.add((k == 0 ? ref : ref.withoutHeading()).withNotes(notes.get(k)));
             }
         }
         System.out.println(language.code() + ": " + sourceJson.getFileName() + " -> " + paragraphs.size()
