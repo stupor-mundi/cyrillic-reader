@@ -18,9 +18,12 @@ There is no backend at runtime.
 
 ## Data
 
-All data for a book lives in `web/public/data/<bookId>/`:
+The reader uses the book folders the tools write, in the top-level `data/` folder (`data/<bookId>/`). Nothing is
+copied into `web/` and no symlinks are needed (they do not work for everyone on Windows), so any number of books
+can sit side by side. The data folder is `../data` relative to `web/`; set `VITE_DATA_DIR` (relative to `web/`, or
+absolute) if yours is elsewhere. What the app reads from a book:
 
-    public/data/<bookId>/
+    data/<bookId>/
       ru.json
       en.json
       chunks.json
@@ -36,14 +39,16 @@ global and stable across the book. Cue files reference Russian paragraph IDs
 only; the app builds a paragraph ID to chunk ID index at runtime.
 
 The book to load is set by `VITE_BOOK_ID`: copy `.env.example` to `.env.local`
-(gitignored) and set it. Nothing book-specific is hardcoded.
+(gitignored) and set it, or set it for one command (bash: `VITE_BOOK_ID=<bookId> npm run dev`; PowerShell:
+`$env:VITE_BOOK_ID="<bookId>"; npm run dev`; cmd: `set VITE_BOOK_ID=<bookId> && npm run dev`). Nothing
+book-specific is hardcoded.
 
 ## Source files
 
     src/main.ts         bootstrap, audio element, chapter and speed selectors
     src/types.ts        interfaces for the JSON files
     src/dataLoader.ts   fetches JSON (dev) or reads bundled JSON (file://)
-    src/staticData.ts   import.meta.glob of public/data/**, used by the file:// build
+    src/staticData.ts   the book bundled into a static build (virtual module `virtual:book`), used for file://
     src/audioSync.ts    audio events, active cue/word lookup, highlighting, scrolling
     src/ticker.ts       the ticker: fixed bottom bar with a gliding strip of words
     src/links.ts        lights up the English text linked to the spoken Russian word
@@ -89,8 +94,9 @@ selector turns it off, and the choice is kept in `localStorage`, key `ticker`).
 ## English links
 
 If `links.json` exists (made by `tools/link`, see its README for the format), the English text that corresponds
-to the Russian word being spoken is highlighted (`src/links.ts`). Each level is lit on its own: the sentence light blue (`.ew-sentence`), and inside it the
-phrase stronger blue (`.ew-phrase`), and the strongest blue for the word (`.ew-word`).
+to the Russian word being spoken is highlighted (`src/links.ts`). Each level is lit on its own: the English column is a 30% grey (`.col.en`), and the
+levels are lit in steps towards white: the sentence (`.ew-sentence`), inside it the phrase (`.ew-phrase`), and white for
+the word (`.ew-word`), so the contrast with the text grows as the level gets finer.
 
 - The renderer makes one `<span class="ew">` per English word, with `data-paragraph-id` and `data-word-index`, but
   only in English paragraphs that some link points into (other paragraphs stay plain text). Each span includes the
@@ -110,31 +116,32 @@ phrase stronger blue (`.ew-phrase`), and the strongest blue for the word (`.ew-w
     npm install
     npm run dev
 
-Vite serves the app with hot reload; JSON and audio are served from `public/`.
+Vite serves the app with hot reload. The JSON and audio of `data/<bookId>/` are served from the data folder by a
+middleware in `vite.config.ts` (`/data/<bookId>/...`, with range requests so the audio can seek); nothing is
+copied. Pick the book with `VITE_BOOK_ID` (see Data), switch books by restarting with another id.
 
 ## Building a static bundle
 
 The static build works from `file://` without a server.
 
-A static build holds **exactly one book**: the one named by `VITE_BOOK_ID`. Other books in `public/data/` are
+A static build holds **exactly one book**: the one named by `VITE_BOOK_ID`. Other books in `data/` are
 neither bundled nor copied.
 
-1. Choose the book: `VITE_BOOK_ID=<bookId> npm run build` (the environment wins), or set it in `.env.local`. The
-   build stops with a message if it is not set or `public/data/<bookId>/` does not exist.
-2. `public/data/<bookId>/` is the book's data: a copy of `data/<bookId>/`, or a symlink to it (the build follows
-   symlinks). After re-running a tool, copy the new files over if it is a copy, e.g.
-   `cp data/<bookId>/cues/s*.json web/public/data/<bookId>/cues/`. It needs `ru.json`, `en.json`, `chunks.json`,
-   `audio_index.json`, all `cues/*.json`, the audio, and optionally `links.json`.
-3. Run the build. `vite.config.ts` points the alias `@book` at `public/data/<bookId>`; `src/staticData.ts` bundles
-   the JSON through it (for `file://`, which cannot fetch), so the bundle holds only that book's JSON.
+1. Choose the book: `VITE_BOOK_ID=<bookId> npm run build` (PowerShell: `$env:VITE_BOOK_ID="<bookId>"; npm run build`),
+   or set it in `.env.local` (the environment wins). The build stops with a message if it is not set or
+   `data/<bookId>/` does not exist.
+2. The book is read straight from `data/<bookId>/` (no copy, no symlink). It needs `ru.json`, `en.json`,
+   `chunks.json`, `audio_index.json`, all `cues/*.json`, the audio, and optionally `links.json`.
+3. Run the build. The `books` plugin in `vite.config.ts` provides the virtual module `virtual:book`, which holds
+   that book's JSON; `src/staticData.ts` imports it (for `file://`, which cannot fetch), so the bundle holds only
+   that book's JSON.
 4. `dist/data/<bookId>/` gets only what the app loads: `ru.json`, `en.json`, `chunks.json`, `links.json`,
-   `audio_index.json`, `cues/` and `audio/` (not `words/`, backups or source files). The other files of `public/`
+   `audio_index.json`, `cues/` and `audio/` (not `words/`, backups or source files). Files in `public/` (if any)
    are copied as they are. Open `dist/index.html` in a browser (from `file://`, or serve `dist/` over http).
    The audio is loaded from `./data/<bookId>/<audioFile>` in the static build (`/data/...` in dev).
    Note: the audio is not redistributable unless you have the rights to it.
 
-In dev (`npm run dev`) nothing is bundled: the alias points at nothing and the app fetches the JSON over http, so
-any number of books can sit in `public/data/`; pick one with `VITE_BOOK_ID=<bookId> npm run dev`.
+In dev (`npm run dev`) nothing is bundled: `virtual:book` is empty and the app fetches the JSON over http.
 
 `vite.config.ts` sets `base: './'` and strips `crossorigin` and `type="module"`
 from the built `index.html`, which `file://` needs.

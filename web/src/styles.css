@@ -1,3 +1,9 @@
+/* The page is a 10% grey (lightness 90%), so the yellow word highlight stands out lightly. The top bar and the
+   ticker (the karaoke line) stay white. */
+body {
+  background-color: hsl(0, 0%, 90%);
+}
+
 #app {
   max-width: 1200px;
   margin: 4rem auto 0;
@@ -11,7 +17,7 @@
   grid-template-columns: 1fr 1fr 1fr;
   gap: 0 1rem;
   padding: 0.75rem 1rem;
-  border-bottom: 1px solid #e0e0e0;
+  border-bottom: 1px solid hsl(0, 0%, 80%);
 }
 
 .chunk + .chunk {
@@ -56,26 +62,32 @@
 }
 
 .word-active {
-  background-color: #f5e642;
+  background-color: #f9f08e; /* the old #f5e642 mixed with 40% white */
   border-radius: 2px;
 }
 
 
 
-/* English text linked to the Russian word being spoken (see links.ts). */
+/* The English column is a 30% grey (30% black = lightness 70%). English text linked to the Russian word being
+   spoken (see links.ts) is lit in steps towards white, so the contrast with the dark text grows with the level:
+   sentence 80%, phrase 90%, word 100% lightness. */
+.col.en {
+  background-color: hsl(0, 0%, 70%);
+}
+
 .ew-sentence {
-  background-color: #e3f1ff;
+  background-color: hsl(0, 0%, 80%);
   border-radius: 2px;
 }
 
 /* A phrase inside the lit sentence. */
 .ew-phrase {
-  background-color: #a9d3ff;
+  background-color: hsl(0, 0%, 90%);
   border-radius: 2px;
 }
 
 .ew-word {
-  background-color: #6fb4ff;
+  background-color: #fff;
   border-radius: 2px;
 }
 

@@ -91,6 +91,7 @@ Input:  ru.json, en.json
 Output: chunks.json
 
 Requires: ANTHROPIC_API_KEY environment variable
+          (bash: `export ANTHROPIC_API_KEY=...`; PowerShell: `$env:ANTHROPIC_API_KEY="..."`)
 Model:    claude-sonnet-4-6 (constant in AnthropicClient.java; window sizes in ChunkSettings.java)
 
 ---
@@ -169,9 +170,13 @@ Output: cues/s001.json
 
 To align all segments in a batch:
 
+  # bash (Linux, macOS, Git Bash)
   for i in $(seq -f "%03g" 1 14); do
     java -jar target/align-0.1.0.jar ../../data pushkin_kd s$i
   done
+
+  # PowerShell (Windows)
+  1..14 | ForEach-Object { java -jar target/align-0.1.0.jar ../../data pushkin_kd ("s{0:d3}" -f $_) }
 
 ---
 
@@ -334,15 +339,16 @@ Model:    claude-sonnet-4-6 (constant in AnthropicClient.java)
 
 Static TypeScript/Vite application. No backend required at runtime.
 
-Place all JSON and audio files under web/public/data/<bookId>/. This is a separate copy of the book
-data: after re-running a tool in data/<bookId>/, copy the changed files over (e.g. cues/*.json).
-On a development machine a symlink works too (`ln -s ../../../data/<bookId> web/public/data/<bookId>`); `VITE_BOOK_ID=<bookId> npx vite`
-sets the book without editing `.env.local`.
-Copy web/.env.example to web/.env.local and set VITE_BOOK_ID to the book ID.
+The reader reads the books straight from the `data/` folder the tools write to (`data/<bookId>/`): nothing
+is copied into `web/` and no symlinks are needed, so it works the same on Linux, macOS and Windows, with
+any number of books side by side. Re-running a tool is picked up by reloading the page.
+Copy web/.env.example to web/.env.local and set VITE_BOOK_ID to the book ID (or set it per command:
+bash `VITE_BOOK_ID=<bookId> npm run dev`, PowerShell `$env:VITE_BOOK_ID="<bookId>"; npm run dev`).
 Run with: npm run dev
+(If the data folder is somewhere else, set `VITE_DATA_DIR`, relative to `web/` or absolute.)
 
-The production build (`VITE_BOOK_ID=<bookId> npm run build`) produces a standalone dist/ folder for that one book
-(other books in web/public/data/ are left out) that can be opened directly from the filesystem via file:// without a server.
+The production build (`npm run build` with `VITE_BOOK_ID` set) produces a standalone dist/ folder for that one book
+(other books in data/ are left out) that can be opened directly from the filesystem via file:// without a server.
 See web/README.md for details.
 
 Behavior:
@@ -357,8 +363,9 @@ Behavior:
 - A "ticker" bar fixed at the bottom shows a strip of words (Cyrillic with transliteration) that glides
   sideways in step with the audio; the current word is filled with a colour as it is spoken. It can be
   switched off with the "Ticker" checkbox next to the speed selector
-- If links.json exists, the English words linked to the Russian word being spoken get a light blue
-  background (the sentence) and, inside it, stronger blues (the phrase, and the word, where there is one);
+- If links.json exists, the English words linked to the Russian word being spoken are lit on the
+  grey English column (30% grey) in steps towards white: the sentence, inside it the phrase, and the word (white),
+  where there is one;
   nothing if no link of sufficient score covers the word. Switch off with the "English link"
   checkbox; `?conf=0.8` in the URL changes the minimum score (default 0.6)
 

@@ -104,12 +104,14 @@ but never highlights them.
 - `.env.local` holds `VITE_BOOK_ID` (gitignored; `.env.example` is committed). Nothing
   book-specific is hardcoded.
 - Two modes: `npm run dev`, and a static build (`dist/index.html` opened via `file://`). The static build holds
-  one book, the one in `VITE_BOOK_ID` (since 2026-12-05): `vite.config.ts` sets an alias `@book` to
-  `public/data/<bookId>` that `staticData.ts` globs, and copies only that book's app files (no `words/`) into
-  `dist/data/`. In dev the alias points at nothing (the app fetches), so several books can sit in `public/data/`.
+  one book, the one in `VITE_BOOK_ID` (since 2026-12-05). Books are read directly from the top-level `data/`
+  folder (`VITE_DATA_DIR`, default `../data`), with no copies or symlinks in `web/public/` (so a fresh clone works
+  the same on Windows): in dev a `vite.config.ts` middleware serves `/data/<bookId>/...` from there (range requests
+  for audio); in a build the plugin bundles that one book's JSON through the virtual module `virtual:book` that
+  `staticData.ts` imports, and copies only its app files (no `words/`) into `dist/data/<bookId>/`.
   For `file://`, `vite.config.ts` uses `base: './'` and strips `crossorigin` and
-  `type="module"`; `dataLoader.ts` reads bundled JSON from `staticData.ts`
-  (`import.meta.glob`). The audio path uses `dataBase` (`/data` in dev, `./data` in static).
+  `type="module"`; `dataLoader.ts` reads the bundled JSON from `staticData.ts`.
+  The audio path uses `dataBase` (`/data` in dev, `./data` in static).
 
 ## Current state
 

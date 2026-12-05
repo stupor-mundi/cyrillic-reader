@@ -6,6 +6,11 @@ Each entry: what changed, which files, what is still open. Read `PROJECT.md` fir
 
 ## Next / blocked on the other machine
 
+- `[laptop]` Windows check (planned, on a Windows work laptop, with a few small books): fresh clone, JDK + Maven +
+  Node (+ Python for `transcribe`), then the whole route for two small books (`epub2json` ... `link`), `npm run dev`
+  for each book (`$env:VITE_BOOK_ID="<id>"`), and `npm run build` for each, opened via `file://`. The web part was only
+  tested on Linux (2026-12-05 entry); look for path, line-ending and shell-syntax problems in the tools and READMEs.
+
 - `[laptop]` Next book (War and Peace, whole text from EPUBs): `epub2json` and the `textprep` bridge exist (2026-12-01
   entries). Next, in order: (1) (done 2026-12-02) `segment` takes chapters from `heading` data in `ru.json`; (2) (done 2026-12-02, `chapmap`, used by `chunk --chapter`) find the English chapter starts for each Russian chapter; (3) footnotes: (step 1 done 2026-12-05: `epub2json` links markers to notes and `ru.json` has `notes`; the earlier
   decision of 2026-12-02 to leave them out is superseded because the narrator reads them). They stay in `.src.json` as kind `note`. In the Russian volume they are Tolstoy's own Russian translations
@@ -162,6 +167,31 @@ Collected 2026-11-30; add new items here, then sort them (P1/P2/P3) in one pass.
 - Chapter switching has no guard against two quick switches overlapping (the slower cue load could win).
 
 ## Log
+
+### 2026-12-05 `[laptop]` (web: grey page, stepped English highlight)
+
+- `styles.css` only: page background 10% grey (`hsl(0,0%,90%)`; top bar and ticker stay white), English column 30% grey
+  (`.col.en`, lightness 70%), English highlight levels stepped towards white (sentence 80%, phrase 90%, word white), so
+  contrast grows with the level; active-word yellow lightened to `#f9f08e` (old `#f5e642` plus 40% white); chunk
+  separator darkened to 20% grey so it stays visible. READMEs updated. Looked at in the reader by the author: good.
+
+### 2026-12-05 `[laptop]` (web: books read from `data/`, no copies or symlinks; works the same on Windows)
+
+- Problem: the reader needed each book copied or symlinked into `web/public/data/<bookId>/`; symlinks are unreliable
+  on Windows and copies go stale. Now `vite.config.ts` has one `books` plugin and `VITE_DATA_DIR` (default `../data`,
+  relative to `web/` or absolute): in dev a middleware serves `/data/<bookId>/...` straight from the data folder
+  (GET/HEAD, range requests for audio, stays inside the folder; anything else falls through); in a build the virtual
+  module `virtual:book` (declared in `src/virtual-book.d.ts`) holds the one book's JSON (it replaces the `@book`
+  alias and `import.meta.glob` in `staticData.ts`, which also avoids glob path quirks on Windows), and only the
+  app files are copied to `dist/data/<bookId>/`. `web/public/data/` is not used any more (removed the `wp` symlink
+  and the stale `pushkin_kd` copy, which was a subset of `data/pushkin_kd`).
+- Checked on Linux: `tsc` clean; `VITE_BOOK_ID=wp` and `pushkin_kd` builds each hold only their own text (4.4 MB bundle
+  for wp; 409 MB / 209 MB `dist/`); the wp build opened from `file://` in headless Chrome: 648 rows, 76 options; dev
+  server: JSON 200 `application/json`, audio 206 with the right bytes for a range request, HEAD gives length and
+  `Accept-Ranges`, `..` paths do not leave `data/`. Not run on Windows itself.
+- Docs: README and `web/README.md` no longer mention symlinks or copying; they give PowerShell forms for setting
+  `VITE_BOOK_ID` and `ANTHROPIC_API_KEY` and for the align batch loop. Still bash-only: `tools/align/scripts/golden-check.sh`
+  (a developer check; needs bash and `jq`, Git Bash works).
 
 ### 2026-12-05 `[laptop]` (web: the static build holds one book)
 
