@@ -15,6 +15,11 @@ data/
 temp/
 *.epub
 
+# Personal working notes and agent instructions, kept locally only (not part of the repository).
+AGENTS.md
+docs/PROGRESS.md
+docs/PROJECT.md
+
 # Generated book data lives under data/ (matched above, including web/public/data/).
 # Do not ignore *.json globally: web/package.json and web/tsconfig.json must be tracked.
 

@@ -53,7 +53,8 @@ function findStartIndex(starts: readonly number[], time: number): number {
 /**
  * Which word span of the cue's paragraph is being spoken at `time`, or -1 if unknown.
  * Cues with `wordStarts` have one time per displayed word. Older cues only have the transcript
- * words, which are mapped to spans by index plus `wordOffset` (this drifts, see PROJECT.md).
+ * words, which are mapped to spans by index plus `wordOffset` (this drifts, because the transcript and the page
+ * do not split the text into words in quite the same way, e.g. standalone dashes are spans but not transcript words).
  */
 function findSpanIndexForCue(cue: Cue, time: number): number {
   if (cue.wordStarts && cue.wordStarts.length > 0) {
