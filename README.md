@@ -41,6 +41,10 @@ data are not committed either: `data/` is excluded from the repository. That is 
 site** in the repository or online: a working demonstration would have to ship the audio. If you make a book
 with it, keep it for yourself, or share it only if you hold the rights to the audio.
 
+The data folder is only the `<dataDir>` argument of the tools (and `VITE_DATA_DIR` of the web reader), so it can sit
+anywhere: `data/` next to the sources is the default, but you can keep it in a folder of its own, for example one that
+is its own private git repository for backing up the files that cost effort or API money to make.
+
 ---
 
 ## Pipeline Overview
