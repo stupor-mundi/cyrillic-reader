@@ -98,7 +98,20 @@ final class InputLoader {
             return NotesMode.AUTO;
         }
         JsonNode root = mapper.readTree(alignConfigPath.toFile());
-        return NotesMode.parse(root == null ? null : textOrNull(root.get("notes")));
+        if (root == null || root.isMissingNode()) {
+            return NotesMode.AUTO; // an empty file
+        }
+        if (!root.isObject()) {
+            throw new AlignException("align.json must be a JSON object such as {\"notes\": \"spoken\"}.");
+        }
+        // A misspelt setting would otherwise be ignored, and the default used without a word of warning.
+        for (java.util.Iterator<String> names = root.fieldNames(); names.hasNext(); ) {
+            String name = names.next();
+            if (!name.equals("notes")) {
+                throw new AlignException("align.json: unknown setting \"" + name + "\". The only setting is \"notes\".");
+            }
+        }
+        return NotesMode.parse(textOrNull(root.get("notes")));
     }
 
     static Segment loadSegment(ObjectMapper mapper, Path audioIndexPath, String segmentId)

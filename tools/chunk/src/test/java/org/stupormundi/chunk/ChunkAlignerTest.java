@@ -10,7 +10,10 @@ import static org.stupormundi.chunk.TestData.oneToOneChunks;
 import static org.stupormundi.chunk.TestData.response;
 import static org.stupormundi.chunk.TestData.ruId;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -225,6 +228,92 @@ class ChunkAlignerTest {
                 () -> new ChunkAligner(llm).align(duplicated, TestData.enBook(3)));
 
         assertEquals("Duplicate ru id detected: ru-000001", e.getMessage());
+        assertTrue(llm.prompts.isEmpty());
+    }
+
+    // ---- the last window, empty input and the progress messages ----
+
+    @FunctionalInterface
+    private interface Action {
+        void run() throws Exception;
+    }
+
+    /** Runs the action and returns what it wrote to stderr (the aligner reports its progress there). */
+    private static String stderrOf(Action action) throws Exception {
+        PrintStream original = System.err;
+        ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+        System.setErr(new PrintStream(buffer, true, StandardCharsets.UTF_8));
+        try {
+            action.run();
+        } finally {
+            System.setErr(original);
+        }
+        return buffer.toString(StandardCharsets.UTF_8);
+    }
+
+    @Test
+    void aWindowThatHasOnlyTheLastParagraphLeftIsStillRun() throws Exception {
+        // The first window is offered 65 of the 66 paragraphs and covers them all; one paragraph remains.
+        FakeLlm llm = new FakeLlm()
+                .reply(response(ruId(65), enId(65), oneToOneChunks(1, 65, 1, true)))
+                .reply(response(ruId(66), enId(66), oneToOneChunks(66, 66, 66, true)));
+
+        List<Chunk> chunks = new ChunkAligner(llm).align(TestData.ruBook(66), TestData.enBook(66));
+
+        assertEquals(2, llm.prompts.size());
+        assertEquals(66, chunks.size());
+        assertEquals("c000066", chunks.get(65).id);
+        assertTrue(llm.prompts.get(1).contains("Starting chunk ID:\nc000066\n"));
+    }
+
+    @Test
+    void everyWindowReportsWhatItCovered() throws Exception {
+        FakeLlm llm = new FakeLlm()
+                .reply(response(ruId(60), enId(60), oneToOneChunks(1, 60, 1, true)))
+                .reply(response(ruId(70), enId(70), oneToOneChunks(61, 70, 61, true)));
+
+        String log = stderrOf(() -> new ChunkAligner(llm).align(TestData.ruBook(70), TestData.enBook(70)));
+
+        assertTrue(log.contains("Window 1: ru 1-60 (covered 60), enPtr=60, chunks=60"), log);
+        assertTrue(log.contains("Window 2: ru 61-70 (covered 10), enPtr=70, chunks=10"), log);
+    }
+
+    @Test
+    void aRejectedAnswerIsReportedWithItsAttemptNumberAndReason() throws Exception {
+        FakeLlm llm = new FakeLlm()
+                .reply(invalidForThreeParagraphs())
+                .reply(invalidForThreeParagraphs())
+                .reply(validForThreeParagraphs());
+
+        String log = stderrOf(() -> new ChunkAligner(llm).align(TestData.ruBook(3), TestData.enBook(3)));
+
+        assertTrue(log.contains("Attempt 1 validation error: lastEnUsed mismatch: expected en-000003 but got en-000001"), log);
+        assertTrue(log.contains("Attempt 2 validation error: lastEnUsed mismatch"), log);
+        assertFalse(log.contains("Attempt 3 validation error"), log);
+    }
+
+    @Test
+    void aRangedRunRejectsEmptyBooksToo() {
+        FakeLlm llm = new FakeLlm();
+        ChunkRange range = new ChunkRange(0, 2, 0, 3, 1, java.util.Set.of());
+
+        assertEquals("ru.json has no paragraphs.", assertThrows(IllegalStateException.class,
+                () -> new ChunkAligner(llm).align(TestData.ruBook(0), TestData.enBook(3), range)).getMessage());
+        assertEquals("en.json has no paragraphs.", assertThrows(IllegalStateException.class,
+                () -> new ChunkAligner(llm).align(TestData.ruBook(3), TestData.enBook(0), range)).getMessage());
+        assertTrue(llm.prompts.isEmpty());
+    }
+
+    @Test
+    void booksWithoutAParagraphsListAreRejectedForTheWholeBookToo() {
+        FakeLlm llm = new FakeLlm();
+        RuBook noRu = new RuBook();
+        EnBook noEn = new EnBook();
+
+        assertEquals("ru.json has no paragraphs.", assertThrows(IllegalStateException.class,
+                () -> new ChunkAligner(llm).align(noRu, TestData.enBook(3))).getMessage());
+        assertEquals("en.json has no paragraphs.", assertThrows(IllegalStateException.class,
+                () -> new ChunkAligner(llm).align(TestData.ruBook(3), noEn)).getMessage());
         assertTrue(llm.prompts.isEmpty());
     }
 

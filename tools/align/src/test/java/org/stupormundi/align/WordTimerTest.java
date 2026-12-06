@@ -132,4 +132,130 @@ class WordTimerTest {
         org.junit.jupiter.api.Assertions.assertThrows(AlignException.class,
                 () -> WordTimer.align(new String[10_000], new String[10_000]));
     }
+
+    // ---- fuzzy pairing: how many letters a word may differ by ----
+    //
+    // Two different words pair up when they have at least 4 letters and their edit distance (substitution,
+    // insertion or deletion of a letter) is at most min(3, (length of the longer + 3) / 4): 1 up to 4 letters,
+    // 2 for 5-8, 3 for 9 and more. An exact pair scores 2, a fuzzy pair 1, no pair 0. These tests pin the
+    // distance down at the edge of each limit.
+
+    private static int pairScore(String a, String b) {
+        return WordTimer.score(new String[] {a}, new String[] {b});
+    }
+
+    @Test
+    void fourLetterWordsPairWithOneDifferentLetterButNotTwo() {
+        assertEquals(1, pairScore("доба", "дома"));
+        assertEquals(0, pairScore("доба", "дому"));
+        assertEquals(0, pairScore("абвг", "жзик"));
+    }
+
+    @Test
+    void aMismatchInTheLastLetterStillCountsAsOneDifference() {
+        // The distance is only known once the last row is done; the early exit must not give up on it.
+        assertEquals(1, pairScore("абвг", "абвд"));
+    }
+
+    @Test
+    void fiveToEightLetterWordsAllowTwoDifferences() {
+        assertEquals(1, pairScore("абвгдежз", "абвгдеыы"));
+        assertEquals(0, pairScore("абвгдежз", "абвгдыыы"));
+        assertEquals(1, pairScore("абвгд", "абвжз"));
+        assertEquals(0, pairScore("абвгд", "абжзи"));
+    }
+
+    @Test
+    void nineOrMoreLetterWordsAllowThreeDifferences() {
+        assertEquals(1, pairScore("абвгдежзик", "абвгдежыыы"));
+        assertEquals(0, pairScore("абвгдежзик", "абвгдеыыыы"));
+        // Never more than three, however long the words are.
+        assertEquals(0, pairScore("абвгдежзиклмнопр", "абвгдежзиклмыыыы"));
+    }
+
+    @Test
+    void insertedAndDroppedLettersCountAsOneDifferenceEach() {
+        assertEquals(1, pairScore("абвгдежз", "абвгдеж"));
+        assertEquals(1, pairScore("абвгдежз", "абвгде"));
+        assertEquals(0, pairScore("абвгдежз", "абвгд"));
+        assertEquals(1, pairScore("абвгдеж", "абвгд"));
+        assertEquals(0, pairScore("абвгд", "абвгдежз"));
+    }
+
+    @Test
+    void twoSwappedLettersAreTwoDifferences() {
+        assertEquals(1, pairScore("абвгдежз", "абвгдезж"));
+        assertEquals(0, pairScore("абвг", "абгв"));
+    }
+
+    @Test
+    void anExactPairScoresMoreThanAFuzzyOneAndAShortOneNeedsToBeExact() {
+        assertEquals(2, pairScore("абвг", "абвг"));
+        assertEquals(2, pairScore("мир", "мир"));
+        assertEquals(0, pairScore("мир", "мор"));
+        assertEquals(0, pairScore("", "абвг"));
+    }
+
+    /** The edit distance by the textbook full table, to compare the fast version against. */
+    private static int referenceDistance(String a, String b) {
+        int[][] d = new int[a.length() + 1][b.length() + 1];
+        for (int i = 0; i <= a.length(); i++) {
+            d[i][0] = i;
+        }
+        for (int j = 0; j <= b.length(); j++) {
+            d[0][j] = j;
+        }
+        for (int i = 1; i <= a.length(); i++) {
+            for (int j = 1; j <= b.length(); j++) {
+                int cost = a.charAt(i - 1) == b.charAt(j - 1) ? 0 : 1;
+                d[i][j] = Math.min(Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1), d[i - 1][j - 1] + cost);
+            }
+        }
+        return d[a.length()][b.length()];
+    }
+
+    /** A word with up to {@code edits} random substitutions, insertions and deletions applied. */
+    private static String edited(String word, int edits, java.util.Random random, String alphabet) {
+        StringBuilder s = new StringBuilder(word);
+        for (int k = 0; k < edits; k++) {
+            int kind = random.nextInt(3);
+            char c = alphabet.charAt(random.nextInt(alphabet.length()));
+            if (kind == 0 && s.length() > 0) {
+                s.setCharAt(random.nextInt(s.length()), c);
+            } else if (kind == 1) {
+                s.insert(random.nextInt(s.length() + 1), c);
+            } else if (s.length() > 0) {
+                s.deleteCharAt(random.nextInt(s.length()));
+            }
+        }
+        return s.toString();
+    }
+
+    @Test
+    void pairingAgreesWithTheTextbookEditDistanceOnManyRandomWordPairs() {
+        java.util.Random random = new java.util.Random(20261206L);
+        String alphabet = "абвг"; // few letters, so that near misses are common
+        for (int n = 0; n < 20_000; n++) {
+            StringBuilder word = new StringBuilder();
+            int length = 1 + random.nextInt(14);
+            for (int i = 0; i < length; i++) {
+                word.append(alphabet.charAt(random.nextInt(alphabet.length())));
+            }
+            String a = word.toString();
+            String b = edited(a, random.nextInt(6), random, alphabet);
+
+            int expected;
+            if (a.isEmpty() || b.isEmpty()) {
+                expected = 0;
+            } else if (a.equals(b)) {
+                expected = 2;
+            } else if (Math.min(a.length(), b.length()) < 4) {
+                expected = 0;
+            } else {
+                int allowed = Math.min(3, (Math.max(a.length(), b.length()) + 3) / 4);
+                expected = referenceDistance(a, b) <= allowed ? 1 : 0;
+            }
+            assertEquals(expected, pairScore(a, b), "\"" + a + "\" and \"" + b + "\"");
+        }
+    }
 }

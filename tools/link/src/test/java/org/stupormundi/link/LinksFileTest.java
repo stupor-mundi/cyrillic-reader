@@ -31,6 +31,13 @@ class LinksFileTest {
     }
 
     @Test
+    void mergeCreatesTheFolderOfTheFile(@TempDir Path dir) throws Exception {
+        Path path = dir.resolve("data/books/b/links.json");
+        LinksFile.merge(path, "sentence", "book", List.of("c1"), Set.of("c1"), List.of(link("c1", 0)));
+        assertEquals(true, Files.exists(path));
+    }
+
+    @Test
     void writtenFileHasTheDocumentedShape(@TempDir Path dir) throws Exception {
         Path path = dir.resolve("links.json");
         LinksFile.merge(path, "sentence", "book", List.of("c1"), Set.of("c1"), List.of(link("c1", 2)));

@@ -87,3 +87,9 @@ start in `en_chapters.json` (`null`) are refused.
 ## Build
 
     mvn package
+
+To check how good the tests are, run mutation testing (PIT; see `../align/README.md` for what it does):
+
+    mvn test-compile org.pitest:pitest-maven:mutationCoverage
+
+The report is in `target/pit-reports/index.html`. It takes under a minute.

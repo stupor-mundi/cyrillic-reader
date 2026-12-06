@@ -205,6 +205,51 @@ class WindowValidatorTest {
         assertInvalid("ru-000059 which is after lastRuCovered", response(ruId(58), "", chunks), sixty, List.of());
     }
 
+    // --- lastEnUsed is the English id with the highest number
+
+    private static EnParagraph enNamed(String id) {
+        EnParagraph p = new EnParagraph();
+        p.id = id;
+        p.text = "text";
+        return p;
+    }
+
+    /** Two Russian paragraphs, each with one of the two named English paragraphs; lastEnUsed as given. */
+    private static ChunkWindowResponse twoChunks(String firstEn, String secondEn, String lastEnUsed) {
+        return response(ruId(2), lastEnUsed,
+                chunk("c000001", List.of(ruId(1)), List.of(firstEn)),
+                chunk("c000002", List.of(ruId(2)), List.of(secondEn)));
+    }
+
+    @Test
+    void theHighestNumberIsFoundOverAllDigitsOfTheId() {
+        List<EnParagraph> window = List.of(enNamed("99"), enNamed("100")); // ids that are only digits
+        assertDoesNotThrow(() -> validate(twoChunks("99", "100", "100"), "c000001", ruParagraphs(1, 2), window));
+        assertInvalid("lastEnUsed mismatch: expected 100 but got 99", twoChunks("99", "100", "99"),
+                ruParagraphs(1, 2), window);
+    }
+
+    @Test
+    void anIdWithoutANumberNeverCountsAsTheHighest() {
+        List<EnParagraph> window = List.of(enNamed("intro"), enNamed("x-0"));
+        assertDoesNotThrow(() -> validate(twoChunks("intro", "x-0", "x-0"), "c000001", ruParagraphs(1, 2), window));
+        assertInvalid("lastEnUsed mismatch: expected x-0 but got intro", twoChunks("intro", "x-0", "intro"),
+                ruParagraphs(1, 2), window);
+    }
+
+    @Test
+    void aNumberTooBigForAnIntCountsAsNoNumber() {
+        List<EnParagraph> window = List.of(enNamed("big-99999999999"), enNamed("x-0"));
+        assertDoesNotThrow(() -> validate(twoChunks("big-99999999999", "x-0", "x-0"), "c000001", ruParagraphs(1, 2), window));
+    }
+
+    @Test
+    void theNumberDecidesNotTheOrderOfUse() {
+        // The ids are in window order, but the earlier one has the higher number: that one is the "last used".
+        List<EnParagraph> window = List.of(enNamed("b-9"), enNamed("a-2"));
+        assertDoesNotThrow(() -> validate(twoChunks("b-9", "a-2", "b-9"), "c000001", ruParagraphs(1, 2), window));
+    }
+
     // --- rejected: English
 
     @Test

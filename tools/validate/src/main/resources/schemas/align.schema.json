@@ -1,0 +1,9 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "align.json (optional, written by hand): settings of the align tool for a book",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "notes": { "enum": ["spoken", "ignored", "auto"] }
+  }
+}

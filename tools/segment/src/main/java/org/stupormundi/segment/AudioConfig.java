@@ -1,11 +1,12 @@
 package org.stupormundi.segment;
 
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.exc.UnrecognizedPropertyException;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.stream.Collectors;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 
@@ -22,13 +23,11 @@ import java.util.regex.PatternSyntaxException;
  * pattern does not match: {@code "error"} (the default) or {@code "ignore"}. Without a config, or without
  * {@code order}, files are sorted by file name.
  */
-@JsonIgnoreProperties(ignoreUnknown = true)
 public class AudioConfig {
 
     public Order order;
     public String unmatched = "error";
 
-    @JsonIgnoreProperties(ignoreUnknown = true)
     public static class Order {
         public String pattern;
     }
@@ -43,10 +42,16 @@ public class AudioConfig {
         if (!Files.isRegularFile(path)) {
             return none();
         }
-        ObjectMapper mapper = new ObjectMapper().configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
+        ObjectMapper mapper = new ObjectMapper().configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, true);
         AudioConfig config;
         try {
             config = mapper.readValue(path.toFile(), AudioConfig.class);
+        } catch (UnrecognizedPropertyException e) {
+            // A misspelt setting would otherwise be ignored, and the files sorted by name without a word of warning.
+            String name = e.getPath().stream().map(r -> r.getFieldName()).collect(Collectors.joining("."));
+            String allowed = e.getKnownPropertyIds().stream().map(Object::toString).sorted()
+                    .map(k -> "\"" + k + "\"").collect(Collectors.joining(", "));
+            throw new IllegalStateException(path + ": unknown setting \"" + name + "\". Allowed here: " + allowed, e);
         } catch (IOException e) {
             throw new IllegalStateException("Cannot read " + path + ": " + e.getMessage(), e);
         }

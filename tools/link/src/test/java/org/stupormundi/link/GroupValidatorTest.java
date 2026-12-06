@@ -59,6 +59,39 @@ class GroupValidatorTest {
                 resp(g(List.of(1), List.of(1), null)), 1, 1));
     }
 
+    private static String problem(AlignResponse response, int ruCount, int enCount) {
+        return assertThrows(IllegalArgumentException.class,
+                () -> GroupValidator.validate(response, ruCount, enCount)).getMessage();
+    }
+
+    @Test
+    void theMessageNamesTheGroupAndWhatWasWrongWithIt() {
+        // The message goes back to the model in the retry prompt, so the numbers in it must be right.
+        assertEquals("Group 2 is empty.", problem(
+                resp(g(List.of(1), List.of(1), "high"), g(List.of(), List.of(), "high")), 1, 1));
+        assertEquals("Group 3 has confidence 'certain', expected high, medium or low.", problem(
+                resp(g(List.of(1), List.of(1), "high"), g(List.of(2), List.of(2), "low"), g(List.of(3), List.of(3), "certain")), 3, 3));
+        assertEquals("Group 2: expected Russian sentence 2 next but found 3. Each Russian sentence must appear exactly once, in order.",
+                problem(resp(g(List.of(1), List.of(1), "high"), g(List.of(3), List.of(2), "high")), 3, 2));
+        assertEquals("Group 2: expected English sentence 2 next but found 5. Each English sentence must appear exactly once, in order.",
+                problem(resp(g(List.of(1), List.of(1), "high"), g(List.of(2), List.of(5), "high")), 2, 5));
+    }
+
+    @Test
+    void theMessageSaysWhereAnIncompleteAnswerStops() {
+        assertEquals("Russian sentences 1..4 must all appear, but the answer stops at 2.",
+                problem(resp(g(List.of(1, 2), List.of(1), "high")), 4, 1));
+        assertEquals("English sentences 1..5 must all appear, but the answer stops at 3.",
+                problem(resp(g(List.of(1), List.of(1, 2, 3), "high")), 1, 5));
+    }
+
+    @Test
+    void aNullNumberInAGroupIsRejected() {
+        List<Integer> withNull = new java.util.ArrayList<>();
+        withNull.add(null);
+        problem(resp(g(withNull, List.of(1), "high")), 1, 1);
+    }
+
     @Test
     void rejectsNoGroups() {
         assertThrows(IllegalArgumentException.class, () -> GroupValidator.validate(new AlignResponse(List.of()), 1, 1));

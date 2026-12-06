@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "audio_index.json: the audio files (segments) of a book and the paragraphs each one covers",
+  "type": "object",
+  "required": ["bookId", "segments"],
+  "additionalProperties": false,
+  "properties": {
+    "bookId": { "type": "string", "minLength": 1 },
+    "segments": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "audioFile", "startParagraph", "endParagraph"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "pattern": "^s[0-9]+$" },
+          "title": { "type": "string" },
+          "audioFile": { "type": "string", "minLength": 1 },
+          "startParagraph": { "type": "string", "pattern": "^ru-[0-9]+$" },
+          "contentStartParagraph": { "type": "string", "pattern": "^ru-[0-9]+$" },
+          "endParagraph": { "type": "string", "pattern": "^ru-[0-9]+$" }
+        }
+      }
+    }
+  }
+}

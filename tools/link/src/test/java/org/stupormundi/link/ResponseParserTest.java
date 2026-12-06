@@ -23,6 +23,12 @@ class ResponseParserTest {
     }
 
     @Test
+    void dropsTextAfterTheJsonWhenTheJsonStartsTheReply() {
+        AlignResponse r = ResponseParser.parse("{\"groups\":[{\"ru\":[1],\"en\":[1],\"confidence\":\"low\"}]} Hope that helps!");
+        assertEquals(1, r.groups().size());
+    }
+
+    @Test
     void rejectsGarbageAndNull() {
         assertThrows(IllegalArgumentException.class, () -> ResponseParser.parse("not json"));
         assertThrows(IllegalArgumentException.class, () -> ResponseParser.parse(null));

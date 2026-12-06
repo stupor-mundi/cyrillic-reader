@@ -26,6 +26,24 @@ class SentenceSplitterTest {
     }
 
     @Test
+    void aLoneDashAtTheEndOfTheParagraphIsNotABoundary() {
+        assertEquals(List.of("Он ушёл. —"), texts("Он ушёл. —"));
+        assertEquals(List.of("Он ушёл.", "— Да."), texts("Он ушёл. — Да."));
+    }
+
+    @Test
+    void aLoneOpeningQuoteDoesNotStartASentence() {
+        assertEquals(List.of("Он ушёл. « Да."), texts("Он ушёл. « Да."));
+    }
+
+    @Test
+    void aWordThatIsOnlyClosingQuotesDoesNotEndASentence() {
+        assertEquals(List.of("Он » Да."), texts("Он » Да."));
+        assertEquals(List.of(), SentenceSplitter.words(null));
+        assertEquals(List.of(), SentenceSplitter.words("  "));
+    }
+
+    @Test
     void doesNotSplitBeforeLowercaseOrDash() {
         assertEquals(List.of("«Слава богу! — ворчал он про себя»."), texts("«Слава богу! — ворчал он про себя»."));
         assertEquals(List.of("«Что?» — спросил он."), texts("«Что?» — спросил он."));

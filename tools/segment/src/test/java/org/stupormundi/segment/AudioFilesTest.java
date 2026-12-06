@@ -2,6 +2,7 @@ package org.stupormundi.segment;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -110,5 +111,21 @@ class AudioFilesTest {
 
         Files.writeString(file, "{\"unmatched\": \"skip\"}");
         assertThrows(IllegalStateException.class, () -> AudioConfig.readOrNone(file));
+    }
+
+    @Test
+    void aMisspeltSettingIsAnErrorThatNamesItAndTheAllowedOnes() throws IOException {
+        Path file = audio.resolve("audio.json");
+
+        Files.writeString(file, "{\"unmached\": \"ignore\"}");
+        IllegalStateException top = assertThrows(IllegalStateException.class, () -> AudioConfig.readOrNone(file));
+        assertTrue(top.getMessage().contains("unknown setting \"unmached\""), top.getMessage());
+        assertTrue(top.getMessage().contains("\"order\", \"unmatched\""), top.getMessage());
+        assertTrue(top.getMessage().contains("audio.json"), top.getMessage());
+
+        Files.writeString(file, "{\"order\": {\"patern\": \"ch-(\\\\d+)\"}}");
+        IllegalStateException nested = assertThrows(IllegalStateException.class, () -> AudioConfig.readOrNone(file));
+        assertTrue(nested.getMessage().contains("unknown setting \"order.patern\""), nested.getMessage());
+        assertTrue(nested.getMessage().contains("\"pattern\""), nested.getMessage());
     }
 }

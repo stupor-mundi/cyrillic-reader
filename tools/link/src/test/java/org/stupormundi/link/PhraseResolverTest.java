@@ -56,6 +56,53 @@ class PhraseResolverTest {
     }
 
     @Test
+    void writesTheScoreAndTheLengthRatioRoundedToThreeDecimals() {
+        // 3 Russian words, 5 English words: ratio 5 / 3, and the score of Scoring.score("high", 3, 5).
+        Link high = resolve(new PhraseResolver.Stats(),
+                p(List.of(1, 3), List.of(1, 5), "Отец мой, Андрей", "My father, Andrey Petrovitch, who", "high")).get(0);
+        assertEquals(1.667, high.lengthRatio(), 1e-9);
+        assertEquals(0.863, high.score(), 1e-9);
+        assertEquals("high", high.confidence());
+
+        Link medium = resolve(new PhraseResolver.Stats(),
+                p(List.of(1, 3), List.of(1, 5), "Отец мой, Андрей", "My father, Andrey Petrovitch, who", "medium")).get(0);
+        assertEquals(0.575, medium.score(), 1e-9);
+
+        // Equal lengths: ratio exactly 1.
+        Link even = resolve(new PhraseResolver.Stats(), p(List.of(1, 2), List.of(1, 2), "Отец мой,", "My father,", "high")).get(0);
+        assertEquals(1.0, even.lengthRatio(), 1e-9);
+        assertEquals(0.88, even.score(), 1e-9);
+    }
+
+    @Test
+    void aRepairedPairScoresAtTheRepairedFactorOfTheUnrepairedScore() {
+        Link repaired = resolve(new PhraseResolver.Stats(),
+                p(List.of(9, 9), List.of(1, 2), "Отец мой,", "My father,", "high")).get(0);
+        assertEquals(0.748, repaired.score(), 1e-9); // 0.88 * 0.85
+    }
+
+    @Test
+    void countsEveryPairInTheStatsAndAddsStatsTogether() {
+        PhraseResolver.Stats one = new PhraseResolver.Stats();
+        resolve(one,
+                p(List.of(1, 2), List.of(1, 2), "Отец мой,", "My father,", "high"),
+                p(List.of(9, 9), List.of(3, 3), "Андрей Петрович,", "Andrey", "high"), // repaired
+                p(List.of(1, 2), List.of(1, 2), "Совсем другой", "My father,", "high")); // dropped
+        assertEquals(3, one.proposed);
+        assertEquals(2, one.kept);
+        assertEquals(1, one.repaired);
+        assertEquals(1, one.dropped);
+
+        PhraseResolver.Stats total = new PhraseResolver.Stats();
+        total.add(one);
+        total.add(one);
+        assertEquals(6, total.proposed);
+        assertEquals(4, total.kept);
+        assertEquals(2, total.repaired);
+        assertEquals(2, total.dropped);
+    }
+
+    @Test
     void ignoresCaseAndPunctuationWhenChecking() {
         List<Link> links = resolve(new PhraseResolver.Stats(),
                 p(List.of(5, 8), List.of(5, 9), "в молодости своей служил", "WHO served in his youth", "medium"));
@@ -112,6 +159,32 @@ class PhraseResolverTest {
                 p(List.of(1, 1), List.of(1, 1), "Отец", "My", "high"));                                   // one word each
         assertEquals(1, links.size());
         assertEquals(4, stats.dropped);
+    }
+
+    @Test
+    void aPairOfTwoWordsAgainstOneWordIsKeptInEitherDirection() {
+        List<Link> links = resolve(new PhraseResolver.Stats(),
+                p(List.of(1, 2), List.of(1, 1), "Отец мой,", "My", "high"),
+                p(List.of(5, 5), List.of(4, 5), "в", "Petrovitch, who", "high"));
+        assertEquals(2, links.size());
+        assertEquals(2.0, 1.0 / links.get(0).lengthRatio(), 1e-9);
+        assertEquals(2.0, links.get(1).lengthRatio(), 1e-9);
+    }
+
+    @Test
+    void aPairIsOnlyTheWholePassageWhenBothSidesAreTheWholePassage() {
+        String wholeRu = "Отец мой, Андрей Петрович, в молодости своей служил при графе";
+        String wholeEn = "My father, Andrey Petrovitch, who served in his youth under Count Münich,";
+        // All of the Russian against part of the English, and the other way round: real phrase pairs.
+        List<Link> links = resolve(new PhraseResolver.Stats(),
+                p(List.of(1, 10), List.of(1, 2), wholeRu, "My father,", "high"));
+        assertEquals(1, links.size());
+        assertEquals(List.of(new Link.Range("ru-1", 10, 19)), links.get(0).ru());
+
+        links = resolve(new PhraseResolver.Stats(),
+                p(List.of(1, 2), List.of(1, 12), "Отец мой,", wholeEn, "high"));
+        assertEquals(1, links.size());
+        assertEquals(List.of(new Link.Range("en-1", 4, 15)), links.get(0).en());
     }
 
     @Test

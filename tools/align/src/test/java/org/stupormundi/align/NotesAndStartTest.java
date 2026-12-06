@@ -160,6 +160,26 @@ class NotesAndStartTest {
     }
 
     @Test
+    void aMisspeltSettingInAlignJsonIsAnErrorThatNamesIt() throws IOException {
+        ObjectMapper mapper = new ObjectMapper();
+        Path config = dir.resolve("align.json");
+        Files.writeString(config, "{\"note\": \"spoken\"}", StandardCharsets.UTF_8);
+        AlignException e = assertThrows(AlignException.class, () -> InputLoader.loadNotesMode(mapper, config));
+        assertEquals("align.json: unknown setting \"note\". The only setting is \"notes\".", e.getMessage());
+
+        Files.writeString(config, "{\"notes\": \"spoken\", \"extra\": 1}", StandardCharsets.UTF_8);
+        assertThrows(AlignException.class, () -> InputLoader.loadNotesMode(mapper, config));
+
+        Files.writeString(config, "[\"spoken\"]", StandardCharsets.UTF_8);
+        assertThrows(AlignException.class, () -> InputLoader.loadNotesMode(mapper, config));
+
+        Files.writeString(config, "{}", StandardCharsets.UTF_8);
+        assertEquals(NotesMode.AUTO, InputLoader.loadNotesMode(mapper, config));
+        Files.writeString(config, "", StandardCharsets.UTF_8);
+        assertEquals(NotesMode.AUTO, InputLoader.loadNotesMode(mapper, config));
+    }
+
+    @Test
     void notesAreReadFromRuJson() throws IOException {
         Path ru = dir.resolve("ru.json");
         Files.writeString(ru, "{\"paragraphs\":[{\"id\":\"ru-1\",\"cyr\":\"Да.\",\"notes\":[{\"at\":3,\"text\":\"Yes\",\"src\":9}]},"

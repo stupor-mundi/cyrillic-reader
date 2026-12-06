@@ -12,7 +12,9 @@ import static org.stupormundi.chunk.TestData.ruId;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
@@ -157,6 +159,126 @@ class ChapterRunTest {
         List<Chunk> merged = ChunkMerge.merge(existing, added, ru, range);
 
         assertEquals(List.of("c000001", "c000011", "c000014", "c000021"), merged.stream().map(c -> c.id).toList());
+    }
+
+    @Test
+    void chapterOneIsAValidChapterNumber() {
+        assertEquals(1, ChapterSelection.parseChapterNumber("1"));
+        assertEquals(1, ChapterSelection.parseChapterNumber("s001"));
+        assertThrows(IllegalArgumentException.class, () -> ChapterSelection.parseChapterNumber("-1"));
+        assertThrows(IllegalArgumentException.class, () -> ChapterSelection.parseChapterNumber("s"));
+    }
+
+    @Test
+    void aChapterWhoseEnglishRangeIsEmptyIsRejectedButOneParagraphIsEnough() throws Exception {
+        // Chapter 2 starts in English where chapter 1 starts: chapter 1 has no English at all.
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> ChapterSelection.select(
+                1, TestData.ruBook(30), TestData.enBook(40), chaptersFile("\"en-000001\""), List.of()));
+        assertEquals("Chapter 1 has an empty English range.", e.getMessage());
+
+        ChunkRange oneParagraph = ChapterSelection.select(
+                1, TestData.ruBook(30), TestData.enBook(40), chaptersFile("\"en-000002\""), List.of());
+        assertEquals(0, oneParagraph.enFrom());
+        assertEquals(1 + ChunkSettings.EN_CHAPTER_END_MARGIN, oneParagraph.enLimit());
+    }
+
+    @Test
+    void aNextChapterThatIsNotInTheBookIsReportedByItsOwnNumber() throws Exception {
+        JsonNode badRussianStart = Json.MAPPER.readTree("""
+                { "chapters": [
+                  { "ruStart": "ru-000001", "enStart": "en-000001" },
+                  { "ruStart": "ru-000011", "enStart": "en-000013" },
+                  { "ruStart": "ru-999999", "enStart": "en-000025" } ] }
+                """);
+        assertEquals("Chapter 3: ruStart 'ru-999999' is not a paragraph of the book.",
+                assertThrows(IllegalArgumentException.class, () -> ChapterSelection.select(
+                        2, TestData.ruBook(30), TestData.enBook(40), badRussianStart, List.of())).getMessage());
+
+        // Chapter 2 has no English start, so chapter 1 ends where chapter 3 starts, and that is not a paragraph.
+        JsonNode badEnglishStart = Json.MAPPER.readTree("""
+                { "chapters": [
+                  { "ruStart": "ru-000001", "enStart": "en-000001" },
+                  { "ruStart": "ru-000011", "enStart": null },
+                  { "ruStart": "ru-000021", "enStart": "en-999999" } ] }
+                """);
+        assertEquals("Chapter 3: enStart 'en-999999' is not a paragraph of the book.",
+                assertThrows(IllegalArgumentException.class, () -> ChapterSelection.select(
+                        1, TestData.ruBook(30), TestData.enBook(40), badEnglishStart, List.of())).getMessage());
+    }
+
+    @Test
+    void aChunkIsInTheRangeWhenItsFirstRussianParagraphIs() {
+        Map<String, Integer> ruIndex = new HashMap<>();
+        for (int n = 1; n <= 30; n++) {
+            ruIndex.put(ruId(n), n - 1);
+        }
+        // The range is ru-000011 .. ru-000020 (indexes 10..19).
+        assertTrue(ChapterSelection.inRange(chunk("c", List.of(ruId(11)), List.of()), ruIndex, 10, 19));
+        assertTrue(ChapterSelection.inRange(chunk("c", List.of(ruId(20)), List.of()), ruIndex, 10, 19));
+        assertFalse(ChapterSelection.inRange(chunk("c", List.of(ruId(10)), List.of()), ruIndex, 10, 19));
+        assertFalse(ChapterSelection.inRange(chunk("c", List.of(ruId(21)), List.of()), ruIndex, 10, 19));
+        // Only the first paragraph counts.
+        assertFalse(ChapterSelection.inRange(chunk("c", List.of(ruId(10), ruId(11)), List.of()), ruIndex, 10, 19));
+        // Unknown paragraph, and chunks without Russian, are never in.
+        assertFalse(ChapterSelection.inRange(chunk("c", List.of("ru-999999"), List.of()), ruIndex, 10, 19));
+        assertFalse(ChapterSelection.inRange(chunk("c", List.of(), List.of()), ruIndex, 0, 29));
+        assertFalse(ChapterSelection.inRange(chunk("c", null, List.of()), ruIndex, 0, 29));
+    }
+
+    @Test
+    void englishOfChunksAtTheEdgesOfTheChapterIsNotExcludedButJustOutsideIs() throws Exception {
+        List<Chunk> existing = List.of(
+                chunk("c000010", List.of(ruId(10)), List.of(enId(5))),       // just before: excluded
+                chunk("c000011", List.of(ruId(11)), List.of(enId(13))),      // first of the chapter
+                chunk("c000020", List.of(ruId(20)), List.of(enId(20))),      // last of the chapter
+                chunk("c000021", List.of(ruId(21)), List.of(enId(25))));     // just after: excluded
+
+        ChunkRange r = ChapterSelection.select(
+                2, TestData.ruBook(30), TestData.enBook(40), chaptersFile(), existing);
+
+        assertEquals(Set.of(enId(5), enId(25)), r.enExcluded());
+    }
+
+    @Test
+    void mergingReplacesChunksThatStartAtEitherEdgeOfTheRange() {
+        RuBook ru = TestData.ruBook(30);
+        ChunkRange range = new ChunkRange(10, 19, 12, 40, 11, Set.of());
+        Chunk atStart = chunk("c000011", List.of(ruId(11)), List.of());
+        Chunk atEnd = chunk("c000020", List.of(ruId(20)), List.of());
+        Chunk replacementStart = chunk("c000011", List.of(ruId(11), ruId(12)), List.of());
+        Chunk replacementEnd = chunk("c000020", List.of(ruId(20)), List.of(enId(30)));
+
+        List<Chunk> merged = ChunkMerge.merge(List.of(atStart, atEnd), List.of(replacementStart, replacementEnd), ru, range);
+
+        assertEquals(List.of(replacementStart, replacementEnd), merged);
+    }
+
+    @Test
+    void mergingKeepsChunksWithoutRussianBesideTheChunkBeforeThem() {
+        RuBook ru = TestData.ruBook(30);
+        ChunkRange range = new ChunkRange(10, 19, 12, 40, 11, Set.of());
+        Chunk first = chunk("c000001", List.of(ruId(1)), List.of());
+        Chunk emptyRu = chunk("c000900", List.of(), List.of(enId(2)));
+        Chunk nullRu = chunk("c000901", null, List.of(enId(3)));
+        Chunk after = chunk("c000021", List.of(ruId(21)), List.of());
+        Chunk emptyAfter = chunk("c000902", List.of(), List.of(enId(30)));
+        Chunk added = chunk("c000011", List.of(ruId(11)), List.of());
+
+        List<Chunk> merged = ChunkMerge.merge(List.of(first, emptyRu, nullRu, after, emptyAfter), List.of(added), ru, range);
+
+        assertEquals(List.of(first, emptyRu, nullRu, added, after, emptyAfter), merged);
+    }
+
+    @Test
+    void mergingRefusesADuplicateChunkId() {
+        RuBook ru = TestData.ruBook(30);
+        ChunkRange range = new ChunkRange(10, 19, 12, 40, 11, Set.of());
+        List<Chunk> existing = List.of(chunk("c000011", List.of(ruId(21)), List.of()));
+        List<Chunk> added = List.of(chunk("c000011", List.of(ruId(11)), List.of()));
+
+        IllegalStateException e = assertThrows(IllegalStateException.class,
+                () -> ChunkMerge.merge(existing, added, ru, range));
+        assertEquals("Duplicate chunk id after merge: c000011", e.getMessage());
     }
 
     @Test

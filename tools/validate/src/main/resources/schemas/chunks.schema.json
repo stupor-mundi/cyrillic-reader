@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "chunks.json: the display rows (Russian and English paragraphs shown together)",
+  "type": "object",
+  "required": ["bookId", "chunks"],
+  "additionalProperties": false,
+  "properties": {
+    "bookId": { "type": "string", "minLength": 1 },
+    "chunks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "ru", "en"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "pattern": "^c[0-9]+$" },
+          "ru": { "type": "array", "items": { "type": "string", "pattern": "^ru-[0-9]+$" } },
+          "en": { "type": "array", "items": { "type": "string", "pattern": "^en-[0-9]+$" } }
+        }
+      }
+    }
+  }
+}

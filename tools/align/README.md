@@ -30,7 +30,7 @@ Example:
 `spoken`: the note text is matched at its marker (for a narrator who reads the translation of a French
 passage instead of the French). `ignored`: notes are not used. `auto`: both are tried for each segment and
 the notes are used if they pair clearly more transcript words (at least max(10, 2% of the transcript)); the
-choice is printed on stderr. Without notes in `ru.json` the setting has no effect.
+choice is printed on stderr. Without notes in `ru.json` the setting has no effect. Any other key in the file is an error that names it (a misspelt setting is not ignored).
 
 ## Output
 
@@ -99,3 +99,11 @@ Diagnostics (unmatched paragraphs and match counts) are printed to stderr.
 This also runs the tests and produces the runnable jar `target/align-0.1.0.jar`. To check that a
 change did not alter the matching on real data, run `tools/align/scripts/golden-check.sh data <bookId>` from the repository root
 (needs `jq`; see the comment at the top of the script).
+
+To check how good the tests are, run mutation testing (PIT), which changes the code in small ways (flips a `<` to `<=`,
+removes a call, ...) and counts how many of those changes the tests notice:
+
+    mvn test-compile org.pitest:pitest-maven:mutationCoverage
+
+The report is in `target/pit-reports/index.html`. A change the tests do not notice ("survived") points at behaviour that
+no test pins down. It takes about 30 seconds.

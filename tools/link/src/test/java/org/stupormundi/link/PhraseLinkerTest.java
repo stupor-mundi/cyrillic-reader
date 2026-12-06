@@ -36,6 +36,29 @@ class PhraseLinkerTest {
     }
 
     @Test
+    void aSentenceLinkIsLongEnoughFromEightWordsOnBothSides() {
+        PhraseLinker linker = new PhraseLinker(null, RU, EN);
+        Link parent = sentenceLink("c1", 10, 13, 0.9);
+        assertTrue(linker.eligible(parent, 8, 8));
+        assertTrue(linker.eligible(parent, 9, 30));
+        assertTrue(!linker.eligible(parent, 7, 8));
+        assertTrue(!linker.eligible(parent, 8, 7));
+        assertEquals("phrase", linker.level());
+        assertEquals("sentence", linker.parentLevel());
+        assertEquals(220, linker.maxBatchRuWords());
+    }
+
+    @Test
+    void theResultCountsTheUnitsAndTheirRussianWords() throws Exception {
+        PhraseLinker linker = new PhraseLinker(prompt -> ANSWER, RU, EN);
+        PhraseLinker.Result r = linker.link("c1", List.of(sentenceLink("c1", 10, 13, 0.9)));
+        assertEquals("c1", r.chunkId());
+        assertEquals(1, r.units());
+        assertEquals(11, r.unitRuWords());
+        assertEquals(1, r.batches());
+    }
+
+    @Test
     void phraseLinksAreIgnoredAsInput() {
         PhraseLinker linker = new PhraseLinker(null, RU, EN);
         Link phrase = new Link("c1", "phrase", 0.9, "high", 1.0,

@@ -46,6 +46,20 @@ class WordLinkerTest {
     }
 
     @Test
+    void aPhraseLinkIsWorthLookingIntoFromScoreSixTenthsAndThreeWordsOnBothSides() {
+        WordLinker linker = new WordLinker(null, RU, EN);
+        Link parent = phrase(0.8, 4, 9, 4, 10);
+        assertTrue(linker.eligible(phrase(0.6, 4, 9, 4, 10), 3, 3));
+        assertTrue(!linker.eligible(phrase(0.5999, 4, 9, 4, 10), 3, 3));
+        assertTrue(linker.eligible(parent, 3, 3));
+        assertTrue(!linker.eligible(parent, 2, 3));
+        assertTrue(!linker.eligible(parent, 3, 2));
+        assertEquals("word", linker.level());
+        assertEquals("phrase", linker.parentLevel());
+        assertEquals(120, linker.maxBatchRuWords());
+    }
+
+    @Test
     void linksAChunkWithOneModelCall() throws Exception {
         List<String> prompts = new ArrayList<>();
         WordLinker linker = new WordLinker(prompt -> {

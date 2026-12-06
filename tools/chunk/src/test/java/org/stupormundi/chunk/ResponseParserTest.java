@@ -42,6 +42,11 @@ class ResponseParserTest {
     }
 
     @Test
+    void dropsTextAfterTheJsonWhenTheJsonStartsTheReply() {
+        assertEquals("{\"a\":1}", ResponseParser.extractJsonPayload("  {\"a\":1} and some closing words"));
+    }
+
+    @Test
     void returnsTheTrimmedTextWhenThereAreNoBraces() {
         assertEquals("not json", ResponseParser.extractJsonPayload("  not json \n"));
     }

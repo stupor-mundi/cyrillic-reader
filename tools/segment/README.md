@@ -71,6 +71,7 @@ Says how to order the files, so downloads can be used with their original names:
   `"ignore"` (leaves it out, e.g. a trailer or cover track).
 - Two files with the same numbers are an error.
 - Without `audio.json`, or without `order`, files are sorted by file name.
+- A setting that is not listed here (for example a misspelt `unmached`) is an error that names it, not silently ignored.
 
 Example for *War and Peace* Tom 1 from deti-online (file names `deti-online.com_-_tom-1-chast-2-glava-8.mp3`) is
 the one above.

@@ -45,26 +45,50 @@ with it, keep it for yourself, or share it only if you hold the rights to the au
 
 ## Pipeline Overview
 
+The tools pass JSON files to each other in `<dataDir>/<bookId>/`. They are not one straight line: there are two
+branches that do not depend on each other (the text branch and the audio branch), and most steps can be done chapter
+by chapter, in any order of chapters.
+
   (optional: EPUB / txt files → [0. epub2json] → ru.src.json, en.src.json — read by textprep when present)
 
   ru.txt + en.txt
        ↓
-  [1. textprep]  →  ru.json, en.json
-       ↓
-  [2. chunk]     →  chunks.json
-       ↓
-  [3. segment]   →  audio_index.json
-       ↓
-  [4. transcribe]  →  words/<segmentId>.json   (one per audio file)
-       ↓
-  [5. align]     →  cues/<segmentId>.json      (one per audio file)
+  [1. textprep] → ru.json, en.json
+       │
+       ├── text branch ─────────────────────────────────────────────────────────────
+       │     [chapmap] → en_chapters.json   (only needed for chunk --chapter N)
+       │     [2. chunk] → chunks.json       (the whole book, or one chapter at a time)
+       │          ↓
+       │     [6. link] → links.json         (level 1 sentences → level 2 phrases → level 3 words;
+       │                                     per chapter, needs no audio)
+       │
+       └── audio branch (needs audio/*.mp3 as well) ────────────────────────────────
+             [3. segment] → audio_index.json          (one segment per audio file, a segment is a chapter)
+                  ↓
+             [4. transcribe] → words/<segmentId>.json  (per audio file, slow)
+                  ↓
+             [5. align] → cues/<segmentId>.json        (per audio file; also reads ru.json, audio_index.json)
 
-  ru.json + en.json + chunks.json
-       ↓
-  [6. link]      →  links.json                 (optional: sentence, phrase and word level RU-EN links)
-       ↓
-  [web reader]   ←  ru.json + en.json + chunks.json + audio_index.json
-                    + cues/<segmentId>.json + audio/<file>.mp3 (+ links.json)
+  [web reader] ← ru.json + en.json + chunks.json + audio_index.json
+                 + cues/<segmentId>.json + audio/<file>.mp3 (+ links.json)
+
+| Step | Needs | Writes | Scope | Order |
+|---|---|---|---|---|
+| textprep | `ru.txt`, `en.txt` (or `*.src.json` from epub2json) | `ru.json`, `en.json` | book | first |
+| chapmap | `ru.json`, `en.json` | `en_chapters.json` | book | only for `chunk --chapter` |
+| chunk | `ru.json`, `en.json` (+ `en_chapters.json` for `--chapter`) | `chunks.json` | book or chapter | any order of chapters; a re-run replaces that chapter |
+| segment | `ru.json`, `audio/*.mp3` | `audio_index.json` | book | only for audio |
+| transcribe | the segment's audio file | `words/<seg>.json` | segment | any order |
+| align | `words/<seg>.json`, `ru.json`, `audio_index.json` | `cues/<seg>.json` | segment | after transcribe of the same segment |
+| link level 1 | `chunks.json` (and `audio_index.json` to run one segment) | `links.json` | chapter | after chunk of that chapter |
+| link level 2 (`--phrases`) | level 1 links | `links.json` | chapter | after level 1 of that chapter |
+| link level 3 (`--words`) | level 2 links | `links.json` | chapter | after level 2 of that chapter |
+| validate | whatever is there | nothing (reads only) | book | any time, after every step |
+
+Chunking and linking need no audio, and the audio steps need no chunks or links, so a book can be read with either, or
+both. To see where a book stands and which steps can be run next, per chapter:
+
+  java -jar tools/validate/target/validate-0.1.0.jar <dataDir> <bookId> --status
 
 ---
 
@@ -242,6 +266,13 @@ Output: links.json
 
 Requires: ANTHROPIC_API_KEY environment variable
 Model:    claude-sonnet-4-6 (constant in AnthropicClient.java)
+
+### 7. validate (optional)
+Java / Maven. Checks the JSON files of a book against JSON Schemas and checks the references between them (chunks
+name paragraphs that exist, link ranges lie inside their paragraphs, cues have one time per word, and so on). Changes
+nothing, so run it after any step. See tools/validate/README.md.
+
+  java -jar target/validate-0.1.0.jar <dataDir> <bookId>
 
 ---
 

@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "cues/<segmentId>.json: when each paragraph and word of one audio file is spoken",
+  "type": "object",
+  "required": ["bookId", "audioFile", "cues"],
+  "additionalProperties": false,
+  "properties": {
+    "bookId": { "type": "string", "minLength": 1 },
+    "audioFile": { "type": "string", "minLength": 1 },
+    "cues": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["paragraphId", "start", "end"],
+        "additionalProperties": false,
+        "properties": {
+          "paragraphId": { "type": "string", "pattern": "^ru-[0-9]+$" },
+          "start": { "type": "number", "minimum": 0 },
+          "end": { "type": "number", "minimum": 0 },
+          "wordOffset": { "type": "integer", "minimum": 0 },
+          "wordStarts": { "type": "array", "items": { "type": "number", "minimum": 0 } },
+          "words": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["text", "start", "end"],
+              "additionalProperties": false,
+              "properties": {
+                "text": { "type": "string" },
+                "start": { "type": "number", "minimum": 0 },
+                "end": { "type": "number", "minimum": 0 }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -73,6 +73,41 @@ class WordResolverTest {
     }
 
     @Test
+    void writesTheLengthRatioOfEnglishToRussianWordsRoundedToThreeDecimals() {
+        // Each match is resolved on its own, because matches of one phrase may not overlap.
+        assertEquals(1.0, ratioOf(m(4, 4, 2, 2, "служил", "served", "high")), 1e-9);
+        assertEquals(2.0, ratioOf(m(4, 4, 2, 3, "служил", "served in", "high")), 1e-9);
+        assertEquals(3.0, ratioOf(m(4, 4, 2, 4, "служил", "served in his", "high")), 1e-9);
+        assertEquals(0.5, ratioOf(m(5, 6, 7, 7, "при графе", "Count", "high")), 1e-9);
+        assertEquals(0.333, ratioOf(m(1, 3, 1, 1, "в молодости своей", "who", "high")), 1e-9);
+    }
+
+    private static double ratioOf(List<Object> match) {
+        return resolve(new PhraseResolver.Stats(), match).get(0).lengthRatio();
+    }
+
+    @Test
+    void roundsTheScoreOfAWordToThreeDecimals() {
+        Link phrase = new Link("c1", "phrase", 0.8567, "high", 1.1,
+                List.of(new Link.Range("ru-1", 10, 15)), List.of(new Link.Range("en-1", 20, 26)));
+        PhraseUnit unit = new PhraseUnit(phrase, unit().ru(), unit().en());
+        WordResponse response = new WordResponse(List.of(new WordResponse.PhraseAnswer(1, List.of(
+                m(4, 4, 2, 2, "служил", "served", "high"),
+                m(3, 3, 5, 5, "молодости", "youth", "high")))));   // Russian number off by one: repaired
+        List<Link> links = WordResolver.resolve("c1", response, List.of(unit), new PhraseResolver.Stats());
+        assertEquals(2, links.size());
+        assertEquals(0.857, links.get(0).score(), 1e-9);          // min(0.8567, 0.9), rounded
+        assertEquals(0.728, links.get(1).score(), 1e-9);          // 0.8567 * 0.85, rounded
+    }
+
+    @Test
+    void whatTheModelSaidCapsTheScoreOfAWord() {
+        assertEquals(0.9, WordResolver.confidenceValue("high"), 1e-9);
+        assertEquals(0.5, WordResolver.confidenceValue("medium"), 1e-9);
+        assertEquals(0.3, WordResolver.confidenceValue("low"), 1e-9);
+    }
+
+    @Test
     void oneWordCanMatchSeveralConsecutiveWordsOnTheOtherSide() {
         List<Link> links = resolve(new PhraseResolver.Stats(),
                 m(4, 4, 2, 3, "служил", "served in", "high"),
