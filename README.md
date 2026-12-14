@@ -53,28 +53,30 @@ The tools pass JSON files to each other in `<dataDir>/<bookId>/`. They are not o
 branches that do not depend on each other (the text branch and the audio branch), and most steps can be done chapter
 by chapter, in any order of chapters.
 
-  (optional: EPUB / txt files → [0. epub2json] → ru.src.json, en.src.json — read by textprep when present)
+```
+(optional: EPUB / txt files → [0. epub2json] → ru.src.json, en.src.json — read by textprep when present)
 
-  ru.txt + en.txt
-       ↓
-  [1. textprep] → ru.json, en.json
-       │
-       ├── text branch ─────────────────────────────────────────────────────────────
-       │     [chapmap] → en_chapters.json   (only needed for chunk --chapter N)
-       │     [2. chunk] → chunks.json       (the whole book, or one chapter at a time)
-       │          ↓
-       │     [6. link] → links.json         (level 1 sentences → level 2 phrases → level 3 words;
-       │                                     per chapter, needs no audio)
-       │
-       └── audio branch (needs audio/*.mp3 as well) ────────────────────────────────
-             [3. segment] → audio_index.json          (one segment per audio file, a segment is a chapter)
-                  ↓
-             [4. transcribe] → words/<segmentId>.json  (per audio file, slow)
-                  ↓
-             [5. align] → cues/<segmentId>.json        (per audio file; also reads ru.json, audio_index.json)
+ru.txt + en.txt
+     ↓
+[1. textprep] → ru.json, en.json
+     │
+     ├── text branch ─────────────────────────────────────────────────────────────
+     │     [chapmap] → en_chapters.json   (only needed for chunk --chapter N)
+     │     [2. chunk] → chunks.json       (the whole book, or one chapter at a time)
+     │          ↓
+     │     [6. link] → links.json         (level 1 sentences → level 2 phrases → level 3 words;
+     │                                     per chapter, needs no audio)
+     │
+     └── audio branch (needs audio/*.mp3 as well) ────────────────────────────────
+           [3. segment] → audio_index.json          (one segment per audio file, a segment is a chapter)
+                ↓
+           [4. transcribe] → words/<segmentId>.json  (per audio file, slow)
+                ↓
+           [5. align] → cues/<segmentId>.json        (per audio file; also reads ru.json, audio_index.json)
 
-  [web reader] ← ru.json + en.json + chunks.json + audio_index.json
-                 + cues/<segmentId>.json + audio/<file>.mp3 (+ links.json)
+[web reader] ← ru.json + en.json + chunks.json + audio_index.json
+               + cues/<segmentId>.json + audio/<file>.mp3 (+ links.json)
+```
 
 | Step | Needs | Writes | Scope | Order |
 |---|---|---|---|---|
